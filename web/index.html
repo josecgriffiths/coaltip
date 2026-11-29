@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Coal Tip Surface Change</title>
+    <meta name="description" content="Exploratory research: drone-based surface change detection on a former coal tip in South Wales, from two surveys aligned without ground control points." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23050b1a'/%3E%3Cpath d='M5 20 L9 11 L16 7 L24 10 L28 18 L23 26 L12 26 Z' fill='%233a4256'/%3E%3Cpath d='M9 11 L16 7 L24 10 L17 15 Z' fill='%237b8499'/%3E%3Cpath d='M24 10 L28 18 L23 26 L17 15 Z' fill='%23545d73'/%3E%3Cpath d='M5 20 L9 11 L17 15 L12 26 Z' fill='%232b3142'/%3E%3Cpath d='M17 15 L23 26 L12 26 Z' fill='%231c2130'/%3E%3Cpath d='M11 11.5 L15.5 9.2' stroke='%23c9d6f2' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <!-- Loading screen: a coal tip being scanned by a drone -->
+    <div class="loader" id="loader" role="status" aria-live="polite">
+      <div class="loader-inner">
+        <svg class="loader-art" viewBox="0 0 320 180" aria-hidden="true">
+          <defs>
+            <linearGradient id="heap" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" style="stop-color: var(--bg-card)" />
+              <stop offset="1" style="stop-color: var(--bg-elevated)" />
+            </linearGradient>
+            <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" style="stop-color: var(--accent); stop-opacity: 0.55" />
+              <stop offset="1" style="stop-color: var(--accent); stop-opacity: 0" />
+            </linearGradient>
+            <clipPath id="heap-clip"><path d="M20 160 C70 150 92 92 128 70 C146 60 160 62 172 70 C196 86 214 74 232 92 C258 118 280 150 300 160 Z" /></clipPath>
+          </defs>
+          <line x1="0" y1="160.5" x2="320" y2="160.5" class="ground" />
+          <path class="heap" d="M20 160 C70 150 92 92 128 70 C146 60 160 62 172 70 C196 86 214 74 232 92 C258 118 280 150 300 160 Z" fill="url(#heap)" />
+          <g clip-path="url(#heap-clip)" class="contours">
+            <path d="M40 150 C90 140 110 120 150 118 C190 116 230 128 285 150" />
+            <path d="M62 132 C100 118 120 102 150 100 C182 98 214 106 262 130" />
+            <path d="M84 112 C110 98 130 86 152 84 C176 82 200 90 238 108" />
+            <path d="M106 92 C126 80 142 72 156 72 C172 72 190 80 214 92" />
+          </g>
+          <g clip-path="url(#heap-clip)"><rect class="scan" x="0" y="40" width="320" height="10" style="fill: var(--accent)" opacity="0.35" /></g>
+          <g class="drone">
+            <polygon class="drone-beam" points="0,0 -26,110 26,110" fill="url(#beam)" />
+            <rect x="-9" y="-3" width="18" height="6" rx="2" style="fill: var(--text)" />
+            <line x1="-16" y1="-5" x2="-6" y2="-5" style="stroke: var(--text)" stroke-width="2" stroke-linecap="round" />
+            <line x1="6" y1="-5" x2="16" y2="-5" style="stroke: var(--text)" stroke-width="2" stroke-linecap="round" />
+          </g>
+        </svg>
+        <p class="loader-eyebrow">Exploratory UAV research</p>
+        <h1 class="loader-title">Coal Tip Surface Change</h1>
+        <p class="loader-text" id="loader-text">Loading drone surveys…</p>
+        <div class="loader-bar"><span id="loader-bar"></span></div>
+      </div>
+    </div>
+
+    <header class="topbar">
+      <div class="brand-wrap">
+        <a class="brand" href="https://josephcgriffiths.com" title="Back to josephcgriffiths.com">Joseph Griffiths<span class="brand-dot">.</span></a>
+        <span class="divider" aria-hidden="true"></span>
+        <div class="page-title">
+          <strong>Coal Tip Surface Change</strong>
+          <span>Exploratory research · October 2024 to March 2025</span>
+        </div>
+      </div>
+      <nav class="views" aria-label="Views">
+        <a href="#change" data-view="change" aria-current="page">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 4 4-6 5 8" /></svg><span>Change<span class="long"> detection</span></span></a>
+        <a href="#compare" data-view="compare">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M7 8l-4 4 4 4M17 8l4 4-4 4" /></svg><span>Compare<span class="long"> surveys</span></span></a>
+        <a href="#method" data-view="method">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg>Method</a>
+        <a href="#limitations" data-view="limitations">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 16H3zM12 10v4M12 17h.01" /></svg>Limitations</a>
+      </nav>
+    </header>
+
+    <div class="notice" id="notice" role="dialog" aria-modal="true" aria-labelledby="notice-title" hidden>
+      <div class="notice-card">
+        <span class="eyebrow">Exploratory research</span>
+        <h2 id="notice-title">Please read before using these results</h2>
+        <p>This page presents exploratory research into what consumer drones can show without ground control. The results are
+          <strong>not 100% accurate</strong>, have not been independently verified, and contain known errors that are explained on
+          the Method and Limitations pages.</p>
+        <p>They must not be used to assess the stability or safety of the tip, or to support any engineering or management decision.</p>
+        <div class="notice-actions">
+          <button class="btn btn-primary" id="notice-ok" type="button">I understand</button>
+          <a class="btn btn-ghost" href="#limitations" id="notice-limits">Read the limitations</a>
+        </div>
+      </div>
+    </div>
+
+    <main class="stage">
+      <!-- View 1: change detection -->
+      <section class="view" id="view-change" aria-label="Change detection map">
+        <div id="map-change" class="map"></div>
+        <aside class="legend" aria-label="Legend">
+          <div class="switches">
+          <label class="switch">
+            <input type="checkbox" id="change-toggle" checked />
+            <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+            <span class="switch-text">Show change<small>colour the areas that changed</small></span>
+          </label>
+          <label class="switch">
+            <input type="checkbox" id="raised-toggle" checked />
+            <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+            <span class="switch-text">Include raised areas<small>show areas higher in March as well as lower</small></span>
+          </label>
+          <label class="switch">
+            <input type="checkbox" id="aerial-toggle" />
+            <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+            <span class="switch-text">Show aerial image<small>March 2025 drone survey</small></span>
+          </label>
+          </div>
+          <h2>Change in surface height</h2>
+          <div class="legend-cols">
+            <div>
+              <h3 class="arm down">Lower in March</h3>
+              <ul class="classes" id="classes-lower"></ul>
+            </div>
+            <div>
+              <h3 class="arm up">Higher in March</h3>
+              <ul class="classes" id="classes-higher"></ul>
+            </div>
+          </div>
+          <ul class="legend-keys">
+            <li><i class="key key-none" id="key-none"></i><span>No measurable change<small>within ±<span data-bind="lod">0.67</span> m on flat ground, up to ±<span data-bind="lod_35">1.1</span> m on steep slopes</small></span></li>
+            <li><i class="key key-tip"></i><span>Tip boundary</span></li>
+            <li><i class="key key-mask" id="key-mask"></i><span>Not assessed<small id="mask-note">trees, scrub and survey edges on the tip</small></span></li>
+            <li><i class="key key-outside"></i><span>Outside the tip<small>not assessed</small></span></li>
+          </ul>
+        </aside>
+        <div class="infocard">
+          <span class="badge">Exploratory research · not a stability assessment</span>
+          <dl>
+            <div><dt>Smallest detectable change (flat ground)</dt><dd>±<span data-bind="lod">0.67</span> m</dd></div>
+            <div><dt>Typical alignment error</dt><dd><span data-bind="nmad">0.34</span> m</dd></div>
+            <div><dt>Ground control</dt><dd>None</dd></div>
+          </dl>
+          <a href="#limitations" class="infolink">Limitations and disclaimer →</a>
+        </div>
+        <div id="hover" class="hover" hidden></div>
+      </section>
+
+      <!-- View 2: swipe comparison -->
+      <section class="view" id="view-compare" aria-label="Compare the two surveys" hidden>
+        <div id="map-before" class="map"></div>
+        <div id="map-after" class="map map-after"></div>
+        <div id="swipe" class="swipe" role="slider" tabindex="0" aria-label="Compare October 2024 and March 2025" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+          <span class="swipe-handle" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 6 L3 12 L9 18 M15 6 L21 12 L15 18" /></svg></span>
+        </div>
+        <span class="map-chip left">October 2024 · trees in leaf</span>
+        <span class="map-chip right">March 2025 · most trees bare</span>
+        <div class="hint">Drag the divider to compare. March is shown after alignment.</div>
+      </section>
+
+      <!-- View 3: method -->
+      <section class="view sheet-view" id="view-method" aria-label="Method" hidden>
+        <div class="sheet">
+          <span class="eyebrow">Method</span>
+          <h2>How the change was calculated</h2>
+          <p class="intro">Two drone surveys of the same tip were turned into 3D surfaces, lined up with each other, and then compared
+            square by square. This page explains each stage in plain terms.</p>
+
+          <div class="survey-grid" id="survey-cards"></div>
+
+          <h3>The challenge: no ground control</h3>
+          <p class="para">Professional drone surveys place marked targets on the ground, called <strong>ground control points</strong>,
+            and measure their exact positions with survey-grade GPS. These pin the 3D model to the real world. These surveys had none,
+            so each model was positioned only by the drone's own built-in GPS. As a result, the two models did not sit on top of each other:</p>
+          <div class="stats">
+            <div><strong data-bind="raw_offset">298.7 m</strong><span>apart in height, most likely because each drone recorded its altitude differently</span></div>
+            <div><strong data-bind="hshift">2.3 m</strong><span>apart sideways near the centre of the site</span></div>
+            <div><strong data-bind="tilt">0.28°</strong><span>of tilt, about <span data-bind="tilt_m">2.7 m</span> of height difference from one end of the site to the other</span></div>
+          </div>
+          <p class="para">Comparing them as captured would make the whole site appear to have dropped by almost 300 metres. They had to be lined up first.</p>
+
+          <h3>Six stages</h3>
+          <ol class="timeline">
+            <li>
+              <span class="num">1</span>
+              <div>
+                <h4>Build a 3D surface from each survey</h4>
+                <p>The drone photographs overlap heavily. Software (Pix4Dmapper) matches features between photos to work out the height
+                  of the ground, creating a surface model: a height for every 5 cm square, plus a stitched aerial image.</p>
+                <p class="tech">A surface model records the top of whatever the camera sees, so it includes trees and bushes, not just the ground.</p>
+              </div>
+            </li>
+            <li>
+              <span class="num">2</span>
+              <div>
+                <h4>Put both surveys on the same grid</h4>
+                <p>The two surfaces are laid on an identical grid of 25 cm squares, like two sheets of graph paper placed exactly on
+                  top of each other. Every square in October now has a partner square in March.</p>
+                <p class="tech">Each 25 cm value is the average of the 20 to 25 original values inside it, which also smooths out small errors.</p>
+              </div>
+            </li>
+            <li>
+              <span class="num">3</span>
+              <div>
+                <h4>Choose ground that should not have changed</h4>
+                <p>About <span data-bind="stable_area">4.4 hectares</span> of open ground around the tip, such as grassland and tracks, was used
+                  as a fixed reference, a bit like a ruler. The tip itself was left out, because it is what is being measured. So were trees
+                  and scrub, slopes steeper than 40°, and anywhere within <span data-bind="edge">30</span> m of the survey edges.</p>
+              </div>
+            </li>
+            <li>
+              <span class="num">4</span>
+              <div>
+                <h4>Line the surveys up</h4>
+                <p>First, the March surface was moved until its reference ground matched October's heights as closely as possible:
+                  raised, tilted, rotated, slightly rescaled and shifted sideways. Think of sliding and turning a transparent overlay
+                  until the landmarks line up.</p>
+                <p>Heights on gently sloping ground say little about sideways position, so the sideways fit was then checked a second
+                  way: features such as tracks, stones and edges of bare ground were matched between the two aerial images on the
+                  reference ground (<span data-bind="img_tiles">23</span> matched areas, none on the tip). They showed March was still
+                  <span data-bind="img_shift">0.56 m</span> out sideways, so it was moved by that amount. The final correction was applied
+                  to the whole March survey, including the tip.</p>
+                <p class="tech">The height fit is a 3D similarity transform with seven parameters (three shifts, three rotations and one
+                  scale), fitted by robust least squares to lightly smoothed surfaces. The sideways correction is the mean offset found by
+                  phase correlation of image edges in 32 m tiles. The table below shows how each stage improved the fit.</p>
+              </div>
+            </li>
+            <li>
+              <span class="num">5</span>
+              <div>
+                <h4>Measure how well they line up</h4>
+                <p>Even after alignment, the reference ground still differs in height by a typical <strong data-bind="nmad">0.34</strong> m,
+                  and the aerial images still disagree sideways by about <span data-bind="sigma_h">0.65</span> m. On flat ground only the
+                  height error matters. On a slope, a sideways error also looks like a height change, so steeper ground needs a larger
+                  threshold. Allowing for both with 95% confidence, a change must be at least
+                  <strong><span data-bind="lod">0.67</span> m</strong> on flat ground, <span data-bind="lod_20">0.81</span> m on a 20° slope and
+                  <span data-bind="lod_35">1.12</span> m on a 35° slope before it is treated as real.</p>
+                <p class="tech">Threshold = 1.96 × √(NMAD² + (σ<sub>h</sub> × tan slope)²), where NMAD is the normalised median absolute
+                  deviation of the height differences on the reference ground and σ<sub>h</sub> the remaining sideways mismatch between
+                  the images.</p>
+              </div>
+            </li>
+            <li>
+              <span class="num">6</span>
+              <div>
+                <h4>Subtract and map the difference</h4>
+                <p>For every 25 cm square, the October height is taken away from the aligned March height. A positive answer means the
+                  surface is higher in March; a negative answer means it is lower. Only the tip itself is assessed, and only differences
+                  at least as large as the local threshold are coloured. Trees, scrub and survey edges are left out, as are isolated
+                  patches smaller than 5 m², which are too small to be meaningful.</p>
+              </div>
+            </li>
+          </ol>
+
+          <h3>How much each stage improved the fit</h3>
+          <div class="table-wrap">
+            <table class="steps-table" id="steps-table">
+              <thead><tr><th>Correction applied</th><th>Typical mismatch on reference ground</th><th>Smallest change that can be trusted</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+
+          <h3>How it was checked</h3>
+          <ul class="bullets">
+            <li><strong>The threshold is realistic.</strong> On the reference ground, 95% of height differences fall within
+              ±<span data-bind="p95_stable">0.68</span> m, matching the flat-ground threshold, and only
+              <span data-bind="stable_frac">2.9%</span> of that unchanged ground passes the threshold by chance.</li>
+            <li><strong>Independent check in CloudCompare.</strong> The two Pix4D 3D meshes were compared in CloudCompare. Starting
+              from this alignment, CloudCompare's own registration (ICP) moved the March model by only about
+              <span data-bind="cc_refine">0.25</span> m more, and the 3D distance from the March tip surface to the October mesh has a
+              typical spread of <span data-bind="cc_tip_nmad">0.24</span> m. CloudCompare's registration run on its own fitted the
+              reference ground equally well but left the tip much further out (<span data-bind="cc_tip_nmad_icp">0.66</span> m), because
+              without ground control the sideways position is poorly fixed by height alone.</li>
+            <li><strong>Automated tests.</strong> The processing and the website's own detection code were run on synthetic surveys
+              with a known misalignment and known ground changes. The planted lowering and raising were found in the right places,
+              a change smaller than the threshold was not reported, and almost nothing else was coloured.</li>
+          </ul>
+
+          <h3>What the map shows</h3>
+          <ul class="bullets">
+            <li>On the tip's open ground, <span data-bind="tip_within">99%</span> of the surface shows no measurable change.</li>
+            <li><strong>Lowering:</strong> <span data-bind="tip_lower">under 1%</span> of the tip's open ground, in a few small patches.</li>
+            <li><strong>Raising:</strong> <span data-bind="tip_higher">under 1%</span>, also in a few small patches. Vegetation dies back
+              over winter rather than growing, so small raised patches are more likely to be measurement error than material being added.</li>
+            <li>At this level of sensitivity, no ground movement on the tip can be identified between October 2024 and March 2025. Smaller
+              movements may still have happened and would not be visible with this method.</li>
+          </ul>
+          <p class="credit">Exploratory research: results are not 100% accurate and are not for operational use.</p>
+          <a class="back" href="#change">← Back to the change map</a>
+        </div>
+      </section>
+
+      <section class="view sheet-view" id="view-limitations" aria-label="Limitations" hidden>
+        <div class="sheet">
+          <span class="eyebrow">Limitations</span>
+          <h2>How far the results can be relied on</h2>
+          <div class="disclaimer">
+            <h3>Disclaimer</h3>
+            <p>This is exploratory research, not a survey or a stability assessment. The results are not 100% accurate and have not
+              been independently verified. They show what low-cost drones can and cannot detect, and must not be relied on for any
+              engineering, safety or management decision about the tip.</p>
+          </div>
+          <div class="callout">
+            <h3>The main limitation: no ground control points</h3>
+            <p>Without surveyed ground control, the alignment relies on assuming the reference ground has not moved. If the wider
+              slope had moved, the alignment would partly absorb that movement and hide it. The result is a comparison of one survey
+              against the other, not an absolute measurement, and its accuracy cannot be independently checked.</p>
+          </div>
+          <div class="limit-grid">
+            <article><h4>Detection threshold</h4><p>Only changes of at least <span data-bind="lod">0.67</span> m on flat ground, rising to about <span data-bind="lod_35">1.1</span> m on the tip's steepest faces, can be detected. A large slip or wash-out on open ground would show; creep, cracking or bulging of a few centimetres would not.</p></article>
+            <article><h4>Seasonal vegetation</h4><p>Trees were in leaf in October and bare in March. Surface models record the top of the vegetation, so woodland and scrub are not assessed. Lower vegetation such as bracken and grass cannot be fully removed and adds noise.</p></article>
+            <article><h4>Different equipment</h4><p>The surveys used different drones and cameras (DJI Mini 2 and Mini 3) in different lighting, which adds differences that are not ground change.</p></article>
+            <article><h4>Sideways position</h4><p>Without ground control, the sideways position is the weakest part of the alignment. Heights alone fixed it poorly, so it was corrected using matched features in the aerial images, but a sideways mismatch of about <span data-bind="sigma_h">0.65</span> m may remain. The threshold is raised on slopes to allow for this.</p></article>
+            <article><h4>Survey edges</h4><p>Models are least reliable near their edges, where fewer photographs overlap. Anywhere within <span data-bind="edge">30</span> m of the survey edges is not assessed.</p></article>
+            <article><h4>Different alignments, same reference ground</h4><p>Several alignment methods fit the reference ground almost equally well but place the tip differently. CloudCompare's registration on its own, for example, matched the reference ground as well as this method but left a much larger mismatch on the tip (typical spread <span data-bind="cc_tip_nmad_icp">0.66</span> m against <span data-bind="cc_tip_nmad">0.24</span> m). The image-based sideways check is what separates them.</p></article>
+            <article><h4>Many points tested at once</h4><p>Each square is tested separately, so a few unchanged squares will pass the 95% threshold by chance. Patches smaller than 5 m² are removed to limit this, but single small patches should not be over-interpreted.</p></article>
+            <article><h4>Heights are relative</h4><p>Heights are measured against the October 2024 survey, which is not tied to Ordnance Datum. Absolute elevations should not be read from this page.</p></article>
+          </div>
+          <div class="recommend">
+            <h4>For operational monitoring</h4>
+            <ul>
+              <li>Survey ground control and independent check points on every flight, or use an RTK/PPK drone with a GNSS base station.</li>
+              <li>Repeat surveys at the same time of year, with the same drone, flight height and image overlap.</li>
+              <li>Use LiDAR where vegetation hides the ground.</li>
+              <li>Report a detection threshold alongside every change map and volume.</li>
+            </ul>
+          </div>
+          <details class="refs">
+            <summary>References</summary>
+            <ul>
+              <li>Höhle, J. and Höhle, M. (2009) Accuracy assessment of digital elevation models by means of robust statistical methods. <em>ISPRS Journal of Photogrammetry and Remote Sensing</em>, 64(4), 398-406.</li>
+              <li>Hugonnet, R. et al. (2022) Uncertainty analysis of digital elevation models by spatial inference from stable terrain. <em>IEEE JSTARS</em>, 15, 6456-6472.</li>
+              <li>James, M.R. and Robson, S. (2014) Mitigating systematic error in topographic models derived from UAV and ground-based image networks. <em>Earth Surface Processes and Landforms</em>, 39(10), 1413-1420.</li>
+              <li>Nuth, C. and Kääb, A. (2011) Co-registration and bias corrections of satellite elevation data sets for quantifying glacier thickness change. <em>The Cryosphere</em>, 5, 271-290.</li>
+              <li>Wheaton, J.M., Brasington, J., Darby, S.E. and Sear, D.A. (2010) Accounting for uncertainty in DEMs from repeat topographic surveys. <em>Earth Surface Processes and Landforms</em>, 35(2), 136-156.</li>
+            </ul>
+          </details>
+          <p class="credit">Surveys, processing and analysis: Joseph Griffiths. Exploratory research, not for operational use. <a href="https://josephcgriffiths.com">josephcgriffiths.com</a></p>
+          <a class="back" href="#change">← Back to the change map</a>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

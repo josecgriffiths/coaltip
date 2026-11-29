@@ -1,0 +1,354 @@
+import "maplibre-gl/dist/maplibre-gl.css";
+import "./style.css";
+import maplibregl from "maplibre-gl";
+import { loadMeta, loadRaster, makeGrid } from "./data.js";
+import { paintClasses, significantChange, CLASSES, canvasUrl, NODATA, BIT } from "./render.js";
+
+const $ = (id) => document.getElementById(id);
+const signed = (v, d = 2) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(d)}`;
+
+// Keyless aerial basemap (works from a downloaded file). Desaturated so the survey layers stand out.
+// If it cannot load (offline), the dark stage background shows instead.
+const BASE_STYLE = {
+  version: 8,
+  sources: {
+    base: {
+      type: "raster",
+      tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: "Imagery © Esri, Maxar, Earthstar Geographics",
+    },
+  },
+  layers: [
+    { id: "bg", type: "background", paint: { "background-color": getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#12100c" } },
+    { id: "base", type: "raster", source: "base", paint: { "raster-saturation": -0.55, "raster-brightness-max": 0.8, "raster-fade-duration": 0 } },
+  ],
+};
+
+const SURVEY_DETAILS = {
+  "2024-10": { season: "Autumn, trees in leaf", gsd: "4.9 cm" },
+  "2025-03": { season: "Early spring, most trees bare", gsd: "5.4 cm" },
+};
+
+function boundsOf(coords) {
+  const xs = coords.map((c) => c[0]), ys = coords.map((c) => c[1]);
+  return [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]];
+}
+// "style.load" is enough to add layers and does not wait for basemap tiles (which may be offline)
+const styleReady = (map) => new Promise((r) => (map.isStyleLoaded() ? r() : map.once("style.load", r)));
+
+function newMap(container, meta, extra = {}) {
+  return new maplibregl.Map({
+    container,
+    style: BASE_STYLE,
+    bounds: boundsOf(meta.grid.coordinates),
+    fitBoundsOptions: { padding: extra.padding ?? 24 },
+    maxZoom: 21,
+    attributionControl: { compact: true },
+    ...Object.fromEntries(Object.entries(extra).filter(([k]) => k !== "padding")),
+  });
+}
+function addImage(map, id, file, opts = {}) {
+  map.addSource(id, { type: "image", url: file.url, coordinates: file.coordinates });
+  map.addLayer({
+    id, type: "raster", source: id,
+    paint: { "raster-fade-duration": 0, "raster-resampling": opts.nearest ? "nearest" : "linear", ...(opts.paint || {}) },
+  });
+}
+
+// ---------- loading screen ----------
+const loaderStart = performance.now();
+let loaded = 0;
+const TOTAL = 6;
+function progress(text) {
+  loaded++;
+  $("loader-bar").style.width = `${Math.min(100, (loaded / TOTAL) * 100)}%`;
+  if (text) $("loader-text").textContent = text;
+}
+function hideLoader() {
+  const wait = Math.max(0, 1600 - (performance.now() - loaderStart)); // let the animation play once
+  setTimeout(() => { $("loader").classList.add("done"); showNotice(); }, wait);
+}
+
+// ---------- disclaimer (shown once per browser; storage may be unavailable, so it then shows every visit) ----------
+const NOTICE_KEY = "coaltip-disclaimer-ack";
+function showNotice() {
+  let seen = false;
+  try { seen = localStorage.getItem(NOTICE_KEY) === "1"; } catch {}
+  if (!seen) { $("notice").hidden = false; $("notice-ok").focus(); }
+}
+function ackNotice() {
+  $("notice").hidden = true;
+  try { localStorage.setItem(NOTICE_KEY, "1"); } catch {}
+}
+$("notice-ok").addEventListener("click", ackNotice);
+$("notice-limits").addEventListener("click", ackNotice);
+const idleOrTimeout = (map, ms) => new Promise((r) => { map.once("idle", r); setTimeout(r, ms); });
+
+// ---------- views (#change, #compare, #method, #limitations) ----------
+const VIEWS = ["change", "compare", "method", "limitations"];
+let lastMapView = "change";
+const onView = [];
+function showView() {
+  let v = location.hash.replace("#", "");
+  if (!VIEWS.includes(v)) v = "change";
+  const sheet = v === "method" || v === "limitations";
+  if (!sheet) lastMapView = v;
+  $("view-change").hidden = lastMapView !== "change";
+  $("view-compare").hidden = lastMapView !== "compare";
+  $("view-method").hidden = v !== "method";
+  $("view-limitations").hidden = v !== "limitations";
+  document.querySelectorAll(".views a").forEach((a) => {
+    if (a.dataset.view === v) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  if (sheet) document.querySelector(`#view-${v}`).scrollTop = 0;
+  onView.forEach((f) => f(lastMapView));
+}
+window.addEventListener("hashchange", showView);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && (location.hash === "#method" || location.hash === "#limitations")) location.hash = lastMapView;
+});
+// clicking the dimmed area around a sheet closes it
+["view-method", "view-limitations"].forEach((id) => $(id).addEventListener("click", (e) => { if (e.target.id === id) location.hash = lastMapView; }));
+
+async function init() {
+  showView();
+  const meta = await loadMeta();
+  progress("Reading survey metadata…");
+  const grid = makeGrid(meta);
+  const steps = meta.steps;
+  const FINAL_STEP = meta.final_key;
+  const final = steps.find((s) => s.key === FINAL_STEP);
+  const th = meta.threshold;
+  const ref = meta.surveys[meta.reference], tba = meta.surveys[meta.aligned];
+
+  // ---------- text that comes from the processing results ----------
+  const binds = {
+    raw_offset: `${Math.abs(steps[0].median_m).toFixed(1)} m`,
+    tilt: `${Math.abs(final.rot_x_deg).toFixed(2)}°`,
+    stable_area: `${(meta.stable_area_m2 / 1e4).toFixed(1)} hectares`,
+    edge: String(meta.edge_buffer_m ?? 30),
+    nmad: final.nmad_m.toFixed(2),
+    lod: th.lod_flat_m.toFixed(2),
+    lod_20: th.lod_at_20deg_m.toFixed(2),
+    lod_35: th.lod_at_35deg_m.toFixed(2),
+    sigma_h: th.sigma_h_m.toFixed(2),
+    img_shift: `${Math.hypot(final.image_shift_east_m, final.image_shift_north_m).toFixed(2)} m`,
+    img_tiles: String(meta.image_check.before_step4.tiles_used),
+    stable_frac: `${(meta.accuracy_check.stable_frac_beyond_lod * 100).toFixed(1)}%`,
+    cc_refine: meta.cloudcompare ? meta.cloudcompare.icp_refinement_from_ours.move_median_m.toFixed(2) : "",
+    cc_tip_nmad: meta.cloudcompare ? meta.cloudcompare.mar_tip_ours.nmad_m.toFixed(2) : "",
+    cc_tip_nmad_icp: meta.cloudcompare ? meta.cloudcompare.mar_tip_ccicp.nmad_m.toFixed(2) : "",
+    tip_shift: meta.tip_local_test ? meta.tip_local_test.shift_h_m.toFixed(2) : "0.75",
+    p95_stable: meta.accuracy_check ? meta.accuracy_check.stable_abs_p95_m.toFixed(2) : "0.68",
+    p975_steep: meta.accuracy_check ? meta.accuracy_check.tip_steep_p97_5_m.toFixed(2) : "0.85",
+    hshift: `${Math.hypot(final.shift_x_m, final.shift_y_m).toFixed(1)} m`,
+    // height change produced by the tilt across the north-south length of the site
+    tilt_m: `${(Math.tan((Math.abs(final.rot_x_deg) * Math.PI) / 180) * meta.grid.height * meta.grid.res).toFixed(1)} m`,
+  };
+  const applyBinds = () => document.querySelectorAll("[data-bind]").forEach((n) => { if (binds[n.dataset.bind] != null) n.textContent = binds[n.dataset.bind]; });
+  applyBinds();
+
+  $("survey-cards").innerHTML = [meta.reference, meta.aligned].map((k, i) => {
+    const s = meta.surveys[k], d = SURVEY_DETAILS[k] || {};
+    return `<article class="survey-card">
+      <span class="tag">Survey ${i + 1}${i === 0 ? " · reference" : " · aligned to survey 1"}</span>
+      <h4>${s.label}</h4>
+      <dl>
+        <dt>Drone</dt><dd>${s.drone}</dd>
+        <dt>Conditions</dt><dd>${d.season || "n/a"}</dd>
+        <dt>Processing</dt><dd>Pix4Dmapper photogrammetry</dd>
+        <dt>Outputs</dt><dd>Surface model and orthomosaic, ${d.gsd || "n/a"} pixels</dd>
+        <dt>Positioning</dt><dd>Drone GNSS only, no ground control</dd>
+      </dl></article>`;
+  }).join("");
+
+  const labels = { "0_raw": "None (as captured)", "1_vertical": "Raise or lower only", "2_translation": "Plus a sideways shift (from heights)",
+    "3_similarity": "Plus tilt, rotation and scale", "4_final": "Plus sideways correction from aerial images (used)" };
+  $("steps-table").querySelector("tbody").innerHTML = steps.map((s) => {
+    const err = s.key === "0_raw" ? `${Math.abs(s.median_m).toFixed(1)} m height gap` : `${s.nmad_m.toFixed(2)} m`;
+    const lod = s.key === "0_raw" ? "Not meaningful" : s.key === FINAL_STEP ? `${s.lod95_m.toFixed(2)} m (flat) to ${th.lod_at_35deg_m.toFixed(2)} m (35° slope)` : `${s.lod95_m.toFixed(2)} m`;
+    return `<tr class="${s.key === FINAL_STEP ? "final" : ""}"><td>${labels[s.key] || s.label}</td><td>${err}</td><td>${lod}</td></tr>`;
+  }).join("");
+
+  // legend classes (start at the flat-ground threshold; steep ground needs more, see Method)
+  const lod = th.lod_flat_m;
+  const classRows = (arm) => {
+    let lo = lod;
+    return CLASSES[arm].map(([hi, c]) => {
+      const label = hi === Infinity ? `over ${lo.toFixed(1)} m` : `${lo.toFixed(lo === lod ? 2 : 1)} to ${hi.toFixed(1)} m`;
+      lo = hi;
+      return `<li><i style="background:${c}"></i>${label}</li>`;
+    }).join("");
+  };
+  $("classes-lower").innerHTML = classRows("lower");
+  $("classes-higher").innerHTML = classRows("higher");
+
+  // ---------- Figure 1: change map ----------
+  // leave room for the legend (right) and info card (left) so they never cover the survey
+  const changePadding = () => (window.innerWidth > 760 ? { top: 110, bottom: 48, left: 380, right: 320 } : { top: 250, bottom: 320, left: 16, right: 16 });
+  const mapC = newMap("map-change", meta, { padding: changePadding() });
+  mapC.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+  mapC.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
+
+  const [, masks, dod, lodRaster] = await Promise.all([
+    styleReady(mapC),
+    loadRaster(meta.files.masks).then((r) => (progress("Loading masks…"), r)),
+    loadRaster(meta.files.dod[FINAL_STEP]).then((r) => (progress("Loading change model…"), r)),
+    loadRaster(meta.files.lod),
+  ]);
+  const tipGeo = await (await fetch(meta.files.tip)).json();
+  // only the tip is assessed, so frame the map on it
+  const tipBounds = boundsOf(tipGeo.features[0].geometry.coordinates[0]);
+  mapC.fitBounds(tipBounds, { padding: changePadding(), duration: 0 });
+  progress("Building change map…");
+
+  addImage(mapC, "aerial", meta.files.ortho[meta.aligned]);
+  mapC.setLayoutProperty("aerial", "visibility", "none");
+  addImage(mapC, "hillshade", meta.files.hillshade[meta.reference]);
+
+  // significant change: inside the tip only, at least the local threshold, patches of at least 5 m²
+  const minPx = Math.round(5 / (meta.grid.res * meta.grid.res));
+  const sig = significantChange(dod, masks.data, { lod: lodRaster.data, minPx });
+  let ground = 0, nLower = 0, nHigher = 0;
+  for (let i = 0; i < sig.length; i++) {
+    const m = masks.data[i];
+    if (m === 255 || !(m & BIT.tip) || m & (BIT.veg | BIT.edge) || dod.data[i] === NODATA) continue;
+    ground++;
+    if (sig[i] < 0) nLower++; else if (sig[i] > 0) nHigher++;
+  }
+  const pct = (n) => { const v = (100 * n) / ground; return `${v < 0.1 ? v.toFixed(2) : v.toFixed(1)}%`; };
+  binds.tip_lower = pct(nLower);
+  binds.tip_higher = pct(nHigher);
+  binds.tip_within = `${((100 * (ground - nLower - nHigher)) / ground).toFixed(1)}%`;
+  applyBinds();
+
+  const state = { change: true, raised: true, aerial: false };
+  const canvas = document.createElement("canvas");
+  const render = async () => {
+    paintClasses(canvas, dod, masks.data, sig, { showRaised: state.raised, washMasked: !state.aerial });
+    return canvasUrl(canvas);
+  };
+  let changeUrl = await render();
+  addImage(mapC, "change", { url: changeUrl, coordinates: meta.grid.coordinates }, { nearest: true });
+  const refresh = async () => {
+    const url = await render();
+    mapC.getSource("change").updateImage({ url, coordinates: meta.grid.coordinates });
+    const old = changeUrl; changeUrl = url; setTimeout(() => URL.revokeObjectURL(old), 2000);
+    mapC.setLayoutProperty("change", "visibility", state.change ? "visible" : "none");
+    mapC.setLayoutProperty("aerial", "visibility", state.aerial ? "visible" : "none");
+    mapC.setLayoutProperty("hillshade", "visibility", state.aerial ? "none" : "visible");
+    $("key-mask").classList.toggle("clear", state.aerial);
+    $("key-none").classList.toggle("clear", state.aerial);
+    $("mask-note").textContent = state.aerial ? "trees, scrub and survey edges on the tip (no colour)" : "trees, scrub and survey edges on the tip";
+    $("raised-toggle").disabled = !state.change;
+    document.querySelector(".legend").classList.toggle("no-change", !state.change);
+    document.querySelector(".legend").classList.toggle("no-raised", !state.raised);
+  };
+  $("change-toggle").addEventListener("change", (e) => { state.change = e.target.checked; refresh(); });
+  $("raised-toggle").addEventListener("change", (e) => { state.raised = e.target.checked; refresh(); });
+  $("aerial-toggle").addEventListener("change", (e) => { state.aerial = e.target.checked; refresh(); });
+
+  // dim everything outside the tip so attention stays on the assessed area
+  const ring = tipGeo.features[0].geometry.coordinates[0];
+  mapC.addSource("outside", { type: "geojson", data: { type: "Feature", geometry: { type: "Polygon",
+    coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]], [...ring].reverse()] } } });
+  mapC.addLayer({ id: "outside", type: "fill", source: "outside", paint: { "fill-color": "#050b1a", "fill-opacity": 0.55 } }, "change");
+  mapC.addSource("tip", { type: "geojson", data: tipGeo });
+  mapC.addLayer({ id: "tip-halo", type: "line", source: "tip", paint: { "line-color": "#050b1a", "line-width": 4.5, "line-opacity": 0.9 } });
+  mapC.addLayer({ id: "tip", type: "line", source: "tip", paint: { "line-color": "#ffffff", "line-width": 2, "line-dasharray": [2, 1.5] } });
+
+  const hover = $("hover");
+  mapC.on("mousemove", (e) => {
+    const i = grid.index(e.lngLat.lng, e.lngLat.lat);
+    const v = i >= 0 ? dod.data[i] : NODATA;
+    if (v === NODATA) return (hover.hidden = true);
+    const m = masks.data[i];
+    let html;
+    if (!(m & BIT.tip)) html = `<b>Outside the tip</b><br><span class="muted">not assessed</span>`;
+    else if (m & BIT.veg || m & BIT.edge) html = `<b>Not assessed</b><br><span class="muted">${m & BIT.veg ? "trees or scrub" : "survey edge"}</span>`;
+    else if (!sig[i]) {
+      const here = lodRaster.data[i] / 100;
+      html = Math.abs(v) < lodRaster.data[i]
+        ? `<b>No measurable change</b><br><span class="muted">${signed(v / 100)} m, threshold here ±${here.toFixed(2)} m</span>`
+        : `<b>No measurable change</b><br><span class="muted">isolated patch under 5 m²</span>`;
+    }
+    else html = `<b>${signed(v / 100)} m</b><br><span class="muted">surface ${v > 0 ? "higher" : "lower"} in March (threshold here ±${(lodRaster.data[i] / 100).toFixed(2)} m)</span>`;
+    hover.innerHTML = html;
+    hover.hidden = false;
+    const W = mapC.getContainer().clientWidth;
+    hover.style.left = `${Math.min(e.point.x + 14, W - hover.offsetWidth - 8)}px`;
+    hover.style.top = `${e.point.y + 14}px`;
+  });
+  mapC.on("mouseout", () => (hover.hidden = true));
+
+  await idleOrTimeout(mapC, 5000);
+  progress("Loading aerial imagery…");
+
+  // ---------- swipe comparison ----------
+  const mapB = newMap("map-before", meta);
+  const mapA = newMap("map-after", meta, { interactive: false, attributionControl: false });
+  mapB.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+  await Promise.all([styleReady(mapB), styleReady(mapA)]);
+  addImage(mapB, "ortho", meta.files.ortho[meta.reference]);
+  addImage(mapA, "ortho", meta.files.ortho[meta.aligned]);
+  const sync = () => mapA.jumpTo({ center: mapB.getCenter(), zoom: mapB.getZoom(), bearing: mapB.getBearing(), pitch: mapB.getPitch() });
+  mapB.on("move", sync);
+  mapB.on("resize", () => { mapA.resize(); sync(); placeSwipe(); });
+  sync();
+
+  const frame = $("view-compare"), swipe = $("swipe");
+  let split = 0.5;
+  function placeSwipe() {
+    const x = Math.round(frame.clientWidth * split);
+    swipe.style.left = `${x}px`;
+    $("map-after").style.clipPath = `inset(0 0 0 ${x}px)`;
+    swipe.setAttribute("aria-valuenow", String(Math.round(split * 100)));
+  }
+  swipe.addEventListener("pointerdown", (e) => {
+    swipe.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      const r = frame.getBoundingClientRect();
+      split = Math.min(0.98, Math.max(0.02, (ev.clientX - r.left) / r.width));
+      placeSwipe();
+    };
+    const up = () => { swipe.removeEventListener("pointermove", move); swipe.removeEventListener("pointerup", up); };
+    swipe.addEventListener("pointermove", move);
+    swipe.addEventListener("pointerup", up);
+  });
+  swipe.addEventListener("keydown", (e) => {
+    const d = e.key === "ArrowLeft" ? -0.05 : e.key === "ArrowRight" ? 0.05 : 0;
+    if (!d) return;
+    e.preventDefault();
+    split = Math.min(0.98, Math.max(0.02, split + d));
+    placeSwipe();
+  });
+  window.addEventListener("resize", placeSwipe);
+  placeSwipe();
+
+  // maps inside hidden views have no size: resize them when their view is shown
+  const fitted = new Set();
+  const fit = (map, key, padding, bounds = boundsOf(meta.grid.coordinates)) => {
+    map.resize();
+    if (!fitted.has(key) && map.getContainer().clientWidth > 0) {
+      map.fitBounds(bounds, { padding, duration: 0 });
+      fitted.add(key);
+    }
+  };
+  onView.push((v) => {
+    requestAnimationFrame(() => {
+      if (v === "change") fit(mapC, "change", changePadding(), tipBounds);
+      if (v === "compare") { fit(mapB, "compare", { top: 110, bottom: 40, left: 40, right: 40 }); mapA.resize(); sync(); placeSwipe(); }
+    });
+  });
+  showView();
+  progress("Ready");
+  hideLoader();
+}
+
+init().catch((err) => {
+  console.error(err);
+  $("loader-text").textContent = `Could not load the survey data: ${err.message}`;
+});

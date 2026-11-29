@@ -1,0 +1,9 @@
+xdem==0.2.3
+rasterio==1.5.2
+numpy
+scipy
+pyproj
+pillow
+scikit-image
+pytest
+laspy

@@ -1,0 +1,17 @@
+# Dependencies and builds
+node_modules/
+web/dist/
+web/dist-single/
+web/coaltip-change-viewer.html
+.vercel/
+
+# Python
+__pycache__/
+.pytest_cache/
+
+# Large processing files (regenerate with the scripts)
+processing/work/
+processing/outputs/*.tif
+
+# macOS
+.DS_Store

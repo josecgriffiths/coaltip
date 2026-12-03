@@ -189,6 +189,9 @@ a { color: inherit; text-decoration: none; }
 .caution .switch.mini input:checked + .track .thumb { transform: translateX(15px); }
 .caution .switch.mini .switch-text { font-size: 0.78rem; }
 .legend.adjusted h2 { color: #f59e0b; }
+.byline { margin: 10px 0 0; font-size: 0.72rem; color: var(--text-faint); }
+.notice-card .byline { margin: 4px 0 14px; }
+.loader-sub { margin-top: 6px; color: var(--text-muted); font-size: 0.85rem; }
 .infolink { display: inline-block; margin-top: 12px; font-size: 0.85rem; font-weight: 600; color: var(--accent); }
 .infolink:hover { text-decoration: underline; }
 
@@ -283,7 +286,7 @@ a { color: inherit; text-decoration: none; }
   .pick-gap { display: none; }
   .infocard dl div { flex-direction: column; gap: 0; font-size: 0.7rem; }
   .infocard dd { font-size: 0.9rem; }
-  .infolink { display: none; }
+  .infolink, .infocard .byline { display: none; }
   #view-change .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group, #view-compare .maplibregl-ctrl-group { display: none; }
   .hint { white-space: normal; width: calc(100% - 32px); text-align: center; border-radius: 12px; }
   .map-chip { top: var(--topbar); font-size: 0.7rem; }

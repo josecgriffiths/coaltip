@@ -213,7 +213,7 @@ async function init() {
   // the CloudCompare check exists only for comparisons it was run on
   document.querySelectorAll(".cc-only").forEach((n) => (n.hidden = !meta.cloudcompare));
   document.querySelectorAll(".no-cc").forEach((n) => (n.hidden = !!meta.cloudcompare));
-  document.title = `Coal Tip Surface Change · ${ref.label} to ${tba.label}`;
+  document.title = `TipAware · ${ref.label} to ${tba.label}`;
 
   $("survey-cards").innerHTML = [meta.reference, meta.aligned].map((k, i) => {
     const s = meta.surveys[k];

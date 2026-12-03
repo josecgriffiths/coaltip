@@ -1,4 +1,6 @@
-# Nant yr Odyn coal tip: change detection without ground control
+# TipAware: drone change detection on a South Wales coal tip (Nant yr Odyn), without ground control
+
+Research by Joseph Griffiths.
 
 This project compares drone surveys of the same tip and works out which differences are real. Any two survey dates can be compared; every pair is aligned and tested on its own. There are two parts:
 

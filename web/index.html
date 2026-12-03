@@ -3,13 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Coal Tip Surface Change</title>
+    <title>TipAware</title>
     <meta name="description" content="Exploratory research: drone-based surface change detection on a former coal tip in South Wales, from three surveys (October 2024, March 2025, December 2026) aligned without ground control points." />
     <!-- Link previews (LinkedIn, Slack, etc.). %SITE_URL% is filled in at build time on Vercel (see vite.config.js). -->
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Joseph Griffiths" />
-    <meta property="og:title" content="Coal Tip Surface Change: what low-cost drones can detect" />
-    <meta property="og:description" content="Exploratory research comparing three consumer-drone surveys of a former coal tip in South Wales, aligned without ground control. Not a stability assessment." />
+    <meta property="og:site_name" content="TipAware" />
+    <meta name="author" content="Joseph Griffiths" />
+    <meta property="og:title" content="TipAware: what low-cost drones can detect on a coal tip" />
+    <meta property="og:description" content="Research by Joseph Griffiths. Exploratory research comparing three consumer-drone surveys of a former coal tip in South Wales, aligned without ground control. Not a stability assessment." />
     <meta property="og:image" content="%SITE_URL%/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -55,8 +56,9 @@
             <line x1="6" y1="-5" x2="16" y2="-5" style="stroke: var(--text)" stroke-width="2" stroke-linecap="round" />
           </g>
         </svg>
-        <p class="loader-eyebrow">Exploratory UAV research</p>
-        <h1 class="loader-title">Coal Tip Surface Change</h1>
+        <p class="loader-eyebrow">Research by Joseph Griffiths</p>
+        <h1 class="loader-title">Tip<span class="brand-dot">Aware</span></h1>
+        <p class="loader-sub">Exploratory drone research on South Wales coal tips</p>
         <p class="loader-text" id="loader-text">Loading drone surveys…</p>
         <div class="loader-bar"><span id="loader-bar"></span></div>
       </div>
@@ -64,10 +66,10 @@
 
     <header class="topbar">
       <div class="brand-wrap">
-        <a class="brand" href="https://josephcgriffiths.com" title="Back to josephcgriffiths.com">Joseph Griffiths<span class="brand-dot">.</span></a>
+        <a class="brand" href="./" title="TipAware: back to the default comparison">Tip<span class="brand-dot">Aware</span></a>
         <span class="divider" aria-hidden="true"></span>
         <div class="page-title">
-          <strong>Coal Tip Surface Change</strong>
+          <strong>Coal tip surface change</strong>
           <span>Exploratory research · <span data-bind="ref_label">October 2024</span> to <span data-bind="tba_label">March 2025</span></span>
         </div>
       </div>
@@ -91,6 +93,7 @@
           <strong>not 100% accurate</strong>, have not been independently verified, and contain known errors that are explained on
           the Method and Limitations pages.</p>
         <p>They must not be used to assess the stability or safety of the tip or of nearby homes, roads or other property, or to support any engineering, safety or management decision. "No measurable change" means only that no change larger than the detection limit was found; it does not mean the tip is stable.</p>
+        <p class="byline">TipAware · research by Joseph Griffiths</p>
         <div class="notice-actions">
           <button class="btn btn-primary" id="notice-ok" type="button">I understand</button>
           <a class="btn btn-ghost" href="#limitations" id="notice-limits">Read the limitations</a>
@@ -153,6 +156,7 @@
             <div><dt>Ground control</dt><dd>None</dd></div>
           </dl>
           <a href="#limitations" class="infolink">Limitations and disclaimer →</a>
+          <p class="byline">Research by Joseph Griffiths</p>
         </div>
         <div id="hover" class="hover" hidden></div>
       </section>
@@ -301,7 +305,7 @@
             <li>Smaller movements may still have happened and would not be visible with this method. A result of no measurable change
               does not mean the tip is stable or safe.</li>
           </ul>
-          <p class="credit">Exploratory research: results are not 100% accurate and are not for operational use.</p>
+          <p class="credit">TipAware. Research by Joseph Griffiths: surveys, processing and analysis. Exploratory research; results are not 100% accurate and are not for operational use.</p>
           <a class="back" href="#change">← Back to the change map</a>
         </div>
       </section>
@@ -354,7 +358,7 @@
               <li>Wheaton, J.M., Brasington, J., Darby, S.E. and Sear, D.A. (2010) Accounting for uncertainty in DEMs from repeat topographic surveys. <em>Earth Surface Processes and Landforms</em>, 35(2), 136-156.</li>
             </ul>
           </details>
-          <p class="credit">Surveys, processing and analysis: Joseph Griffiths. Exploratory research, not for operational use. <a href="https://josephcgriffiths.com">josephcgriffiths.com</a></p>
+          <p class="credit">TipAware. Research by Joseph Griffiths: surveys, processing and analysis. Exploratory research, not for operational use.</p>
           <a class="back" href="#change">← Back to the change map</a>
         </div>
       </section>

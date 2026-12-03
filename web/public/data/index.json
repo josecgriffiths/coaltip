@@ -1,0 +1,71 @@
+{
+ "site": "Nant yr Odyn coal tip",
+ "map_frame": "2024-10",
+ "tip": "data/tip.geojson",
+ "surveys": {
+  "2024-10": {
+   "label": "October 2024",
+   "drone": "DJI Mini 2",
+   "season": "Autumn, trees in leaf",
+   "gsd_cm": 4.9
+  },
+  "2025-03": {
+   "label": "March 2025",
+   "drone": "DJI Mini 3",
+   "season": "Early spring, most trees bare",
+   "gsd_cm": 5.4
+  },
+  "2026-12": {
+   "label": "December 2026",
+   "drone": "DJI Mini 4 Pro",
+   "season": "Winter, trees bare",
+   "gsd_cm": 2.4
+  }
+ },
+ "pairs": [
+  {
+   "key": "2024-10_to_2025-03",
+   "reference": "2024-10",
+   "aligned": "2025-03",
+   "meta": "data/pairs/2024-10_to_2025-03/meta.json",
+   "lod_flat_m": 0.6628897888183594,
+   "lod_at_35deg_m": 1.1684252112859113,
+   "nmad_m": 0.33820907592773436,
+   "sigma_h_m": 0.7010911240377712
+  },
+  {
+   "key": "2024-10_to_2026-12",
+   "reference": "2024-10",
+   "aligned": "2026-12",
+   "meta": "data/pairs/2024-10_to_2026-12/meta.json",
+   "lod_flat_m": 0.6920658076171875,
+   "lod_at_35deg_m": 1.036556693514675,
+   "nmad_m": 0.3530947998046875,
+   "sigma_h_m": 0.5622844792281865
+  },
+  {
+   "key": "2025-03_to_2026-12",
+   "reference": "2025-03",
+   "aligned": "2026-12",
+   "meta": "data/pairs/2025-03_to_2026-12/meta.json",
+   "lod_flat_m": 0.4732456666259765,
+   "lod_at_35deg_m": 0.8698780878047881,
+   "nmad_m": 0.24145187072753904,
+   "sigma_h_m": 0.5318256349529897
+  }
+ ],
+ "default": "2024-10_to_2026-12",
+ "tip_consistency": {
+  "offsets_m": {
+   "2024-10": -0.047190348307291664,
+   "2025-03": 0.174041748046875,
+   "2026-12": -0.12685139973958334
+  },
+  "pair_medians_m": {
+   "2024-10_to_2025-03": 0.22723388671875,
+   "2024-10_to_2026-12": -0.085662841796875,
+   "2025-03_to_2026-12": -0.294891357421875
+  },
+  "closure_rms_m": 0.006001790364583343
+ }
+}

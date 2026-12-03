@@ -1,11 +1,14 @@
-"""Step 1: put both DSMs and orthomosaics on one shared 0.25 m grid (UTM 30N, the Pix4D export CRS)."""
+"""Step 1: put every survey's DSM and orthomosaic on one shared 0.25 m grid (UTM 30N, the Pix4D export CRS).
+Run once for all surveys; every comparison then uses this same grid."""
 import numpy as np, rasterio
 from rasterio.warp import reproject, Resampling
 from rasterio.transform import from_origin
 from config import *
 
-srcs = {k: rasterio.open(dsm_path(k)) for k in SURVEYS}
-crs = srcs[REF].crs
+keys = available()
+assert len(keys) >= 2, f"need at least two surveys in {INPUT_DIR}, found {keys}"
+srcs = {k: rasterio.open(dsm_path(k)) for k in keys}
+crs = srcs[keys[0]].crs
 assert all(s.crs == crs for s in srcs.values()), "DSMs are in different CRSs; reproject one first"
 L = min(s.bounds.left for s in srcs.values()); R = max(s.bounds.right for s in srcs.values())
 B = min(s.bounds.bottom for s in srcs.values()); T = max(s.bounds.top for s in srcs.values())

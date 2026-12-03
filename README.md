@@ -1,26 +1,33 @@
 # Nant yr Odyn coal tip: change detection without ground control
 
-This project compares two drone surveys of the same tip and works out which differences are real. There are two parts:
+This project compares drone surveys of the same tip and works out which differences are real. Any two survey dates can be compared; every pair is aligned and tested on its own. There are two parts:
 
 - `processing/`: Python scripts that align the two surveys and calculate the change.
 - `web/`: the web page (Vite + MapLibre) that shows the results.
 
 ## 1. Input data
 
-| | October 2024 | March 2025 |
-|---|---|---|
-| Drone | DJI Mini 2 | DJI Mini 3 |
-| Software | Pix4Dmapper | Pix4Dmapper |
-| Outputs used | DSM + orthomosaic | DSM + orthomosaic |
-| Resolution | 4.9 cm | 5.4 cm |
-| Coordinate system | WGS 84 / UTM 30N (EPSG:32630) | same |
-| Ground control | none | none |
+| | October 2024 | March 2025 | December 2026 |
+|---|---|---|---|
+| Drone | DJI Mini 2 | DJI Mini 3 | DJI Mini 4 Pro |
+| Software | Pix4Dmapper | Pix4Dmapper | Pix4Dmapper |
+| Outputs used | DSM + orthomosaic | DSM + orthomosaic | DSM + orthomosaic |
+| Resolution | 4.9 cm | 5.4 cm | read from the files |
+| Coordinate system | WGS 84 / UTM 30N (EPSG:32630) | same | same |
+| Ground control | none | none | none |
+| Area | | | slightly wider than the earlier surveys |
 
 Without ground control, each model is positioned only by the drone's own consumer-grade GNSS. The raw heights differ by about 300 m (October about 495 m, March about 193 m), and the models are also shifted and tilted relative to each other.
 
 ## 2. Processing, step by step
 
-Run the scripts in order: `01` to `04`. `config.py` holds the paths and settings.
+Run everything with `python run_all.py`. It runs `01` once for all surveys, then `02` to `04` for every pair of surveys (the later survey is always moved onto the earlier one), and writes `web/public/data/index.json`, which lists the comparisons for the website's date pickers. `config.py` holds the paths, the list of surveys and the settings.
+
+**December 2026 files:** Pix4D exported 2.43 cm pixels (about 0.9 GB per file). They were block-averaged 5 x 5 to 12.15 cm on the laptop before upload, keeping the same corner and coordinate system (`processing/tools/shrink_pix4d.py`). The pipeline then averages to 0.25 m as for the other surveys.
+
+**Adding a survey:** put its Pix4D DSM and orthomosaic in the input folder, add one line to `SURVEYS` in `config.py`, and run `python run_all.py`.
+
+**Map position of each comparison (`frames.py`):** each comparison is aligned in its earlier survey's own frame. Comparisons that start at the first survey (October 2024) are drawn as they are. Comparisons that start later are drawn through the alignment of that survey onto October 2024, so a feature appears in the same place whichever dates are chosen. Only the map position (the GeoTIFF transform) changes; the change values are never resampled.
 
 ### Step 01: put both surveys on one grid (`01_prepare.py`)
 - Both DSMs and orthomosaics are resampled onto a single shared 0.25 m grid in UTM 30N.
@@ -49,14 +56,19 @@ October 2024 is the reference; March 2025 is moved onto it using reference groun
 | 1 | Height offset | Median difference on reference ground |
 | 2 | + sideways shift from heights | Nuth & Kaab (2011) via xDEM. Reported for comparison; it is confused by the tilt |
 | 3 | + tilt, rotation, scale | 7-parameter 3D similarity fitted to reference-ground heights by robust least squares, on surfaces lightly smoothed (sigma 0.5 m) to avoid a noise-induced bias (`simtrans.py`) |
-| 4 | + sideways correction from images (used) | Features in the two orthomosaics are matched by phase correlation in 32 m tiles on reference ground only (`horizontal.py`). March is shifted by the mean offset and the height offset is re-centred |
+| 4 | + sideways correction from images (used) | Features in the two orthomosaics are matched by phase correlation in overlapping 32 m tiles (one every 4 m) on reference ground only (`horizontal.py`). March is shifted by the mean offset and the height offset is re-centred |
 
 Heights on gently sloping ground say little about sideways position, which is why step 4 exists: several fits match the reference ground equally well but place the tip up to about 1 m apart (see `VERIFICATION.md`).
 
 **Level of detection, per pixel:** `LoD = 1.96 x sqrt(NMAD^2 + (sigma_h x tan(slope))^2)`
 - NMAD: robust spread of height differences on reference ground after step 4 (0.34 m)
-- sigma_h: remaining sideways mismatch between the orthomosaics after step 4 (0.65 m), because a sideways error dx on a slope looks like a height change dx x tan(slope)
-- Result: 0.67 m on flat ground, 0.81 m at 20 degrees, 1.12 m at 35 degrees. On reference ground, 95% of differences fall within +/-0.68 m and 2.9% pass the threshold by chance.
+- sigma_h: remaining sideways mismatch between the orthomosaics after step 4, because a sideways error dx on a slope looks like a height change dx x tan(slope)
+
+| Comparison | NMAD | sigma_h | LoD flat / 20 deg / 35 deg | Reference ground: 95% within / passing by chance |
+|---|---|---|---|---|
+| Oct 2024 to Mar 2025 | 0.34 m | 0.70 m | 0.66 / 0.83 / 1.17 m | +/-0.69 m / 2.8% |
+| Oct 2024 to Dec 2026 | 0.35 m | 0.56 m | 0.69 / 0.80 / 1.04 m | +/-0.77 m / 5.1% |
+| Mar 2025 to Dec 2026 | 0.24 m | 0.53 m | 0.47 / 0.61 / 0.87 m | +/-0.56 m / 5.5% |
 
 Two diagnostics are reported but never used: a polynomial "deramp" (lifts the tip) and an extra shift fitted on the tip itself (circular).
 
@@ -64,11 +76,11 @@ Two diagnostics are reported but never used: a polynomial "deramp" (lifts the ti
 Writes, on the same 0.25 m grid as the statistics: the change map (`dod_4_final.tif`, Int16 cm), the per-pixel threshold (`lod.tif`), a mask raster (bits: 1 reference ground, 2 vegetation from the aligned surfaces, 4 tip, 8 survey edge), the October hillshade, both orthomosaics (March moved with the final transform), the tip outline and `meta.json`.
 
 ### Tests
-`cd processing && python -m pytest tests/` (22 tests) and `cd web && npm test` (8 tests). They run the real pipeline and the website's detection code on synthetic surveys with known misalignment and known changes. See `VERIFICATION.md` for what they cover and what they found.
+`cd processing && python -m pytest tests/` (47 tests) and `cd web && npm test` (10 tests). They run the real pipeline and the website's detection code on three synthetic surveys with known, different misalignments and known changes at different dates, and check every pair of dates. See `VERIFICATION.md` for what they cover and what they found.
 
 ## 3. The web page
 
-A full-screen map app with a loading screen (an animated drone scanning a coal tip) and four views in the top bar. Each view has its own link (`#change`, `#compare`, `#method`, `#limitations`):
+A full-screen map app with a loading screen (an animated drone scanning a coal tip) and four views in the top bar. Each view has its own link (`#change`, `#compare`, `#method`, `#limitations`). **From** and **To** pickers on the map card choose the two survey dates; the choice is kept in the address (`?from=2024-10&to=2026-12`) so a comparison can be shared, and every number, label and map on the page follows it. By default the first and latest surveys are compared.
 
 - **Change detection** (default): the final aligned change map, framed on the tip. Only the tip is assessed (the area outside the tip boundary is dimmed). Only changes at least as large as the local 95% threshold (larger on steep ground), in patches of at least 5 m², are coloured, in four classes each way (pink to dark crimson = lower in March, cyan to dark blue = higher). Trees, scrub and survey edges are "not assessed". Switches in the legend turn the change layer off, hide raised areas, and swap the white shaded relief for the March 2025 aerial image, so changes can be seen against the real ground. The legend is on the right; a card on the left gives the key figures and states it is not a stability assessment. Hover for the value at any point.
 - **Compare surveys**: full-screen swipe between the October and aligned March aerial images.
@@ -90,7 +102,7 @@ The web page uses a DEM of Difference (DoD): two raster surfaces subtracted cell
    - in CloudCompare, Edit > Apply transformation, pasting the matrix from `processing/outputs/alignment_matrix_cloudcompare.txt` (use the global-shift version and accept the same global shift when opening the files).
 3. Remove vegetation from both clouds (e.g. the CSF ground filter plugin).
 4. Clip both clouds to the tip boundary (`processing/outputs/tip_polygon_utm30n.geojson`).
-5. Run M3C2 with October as reference, setting the registration error to the stable-ground NMAD (0.34 m), and remember the sideways uncertainty (about 0.65 m). Typical starting scales: normal 1 to 2 m, projection 0.5 to 1 m.
+5. Run M3C2 with October as reference, setting the registration error to that comparison's stable-ground NMAD, and remember its sideways uncertainty (sigma_h, table above). Typical starting scales: normal 1 to 2 m, projection 0.5 to 1 m.
 6. Export the M3C2 distances and the "significant change" field; these can be gridded and added to the web page as another layer.
 
 ## 6. Running it yourself
@@ -101,9 +113,9 @@ conda create -n coaltip -c conda-forge python=3.11 xdem rasterio scipy pyproj pi
 conda activate coaltip
 cd processing
 set COALTIP_INPUT=C:\path\to\folder\with\the\Pix4D\tifs
-python 01_prepare.py && python 02_masks.py && python 03_coregister.py && python 04_export_web.py
+python run_all.py
 ```
-Outputs go to `processing/outputs/` (GeoTIFFs for QGIS) and `web/public/data/` (files for the web page).
+Outputs go to `processing/outputs/pairs/<comparison>/` (GeoTIFFs for QGIS) and `web/public/data/` (files for the web page, one folder per comparison under `pairs/`).
 
 **Web page** (Node 18 or newer):
 ```

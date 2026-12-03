@@ -11,7 +11,7 @@ __pycache__/
 
 # Large processing files (regenerate with the scripts)
 processing/work/
-processing/outputs/*.tif
+processing/outputs/**/*.tif
 
 # macOS
 .DS_Store

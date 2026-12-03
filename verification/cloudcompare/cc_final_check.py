@@ -3,7 +3,7 @@ import json, sys, numpy as np
 sys.path.insert(0, "/home/claude/ct/project/processing")
 from simtrans import Sim3
 O = np.array([476100.0, 5730600.0, 0.0]); dz = json.load(open("init.json"))["dz_init"]
-rep = json.load(open("/home/claude/ct/project/processing/outputs/coregistration_report.json"))
+rep = json.load(open("/home/claude/ct/project/processing/outputs/pairs/2024-10_to_2025-03/coregistration_report.json"))
 ours = Sim3(rep["similarity"]["params"], rep["similarity"]["centre"])
 Mx = np.loadtxt("runs/icp_rigid.txt")[:3]
 for part in ("stable", "tip"):

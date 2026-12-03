@@ -1,11 +1,20 @@
 import { fromArrayBuffer } from "geotiff";
 import proj4 from "proj4";
 
-export async function loadMeta() {
-  // the single-file viewer (npm run build:single) embeds the metadata and data files in the page
-  if (window.__COALTIP_META__) return window.__COALTIP_META__;
-  const res = await fetch("data/meta.json");
-  if (!res.ok) throw new Error("Could not load data/meta.json. Run the processing scripts first.");
+/** The list of surveys and comparisons (written by processing/run_all.py). */
+export async function loadIndex() {
+  // the single-file viewer (npm run build:single) embeds the index, metadata and data files in the page
+  if (window.__COALTIP_INDEX__) return window.__COALTIP_INDEX__;
+  const res = await fetch("data/index.json");
+  if (!res.ok) throw new Error("Could not load data/index.json. Run processing/run_all.py first.");
+  return res.json();
+}
+
+/** Metadata for one comparison. */
+export async function loadMeta(pair) {
+  if (pair.metaData) return pair.metaData;
+  const res = await fetch(pair.meta);
+  if (!res.ok) throw new Error(`Could not load ${pair.meta}`);
   return res.json();
 }
 
@@ -19,9 +28,11 @@ export async function loadRaster(url) {
   return { data, width: img.getWidth(), height: img.getHeight() };
 }
 
-/** Converts between lon/lat and pixel positions on the analysis grid (UTM 30N). */
+/** Converts between lon/lat and pixel positions on the change grid. The grid's map position is a full
+ *  affine transform (it may be very slightly rotated for comparisons drawn through another survey). */
 export function makeGrid(meta) {
-  const [a, , c, , e, f] = meta.grid.transform;
+  const [a, b, c, d, e, f] = meta.grid.transform;
+  const det = a * e - b * d;
   const toUtm = proj4("EPSG:4326", meta.proj4);
   const { width, height } = meta.grid;
   return {
@@ -31,10 +42,11 @@ export function makeGrid(meta) {
     /** fractional pixel position (col, row) of a lon/lat */
     toPixel(lng, lat) {
       const [x, y] = toUtm.forward([lng, lat]);
-      return [(x - c) / a, (y - f) / e];
+      const dx = x - c, dy = y - f;
+      return [(e * dx - b * dy) / det, (a * dy - d * dx) / det];
     },
     toLngLat(col, row) {
-      return toUtm.inverse([c + col * a, f + row * e]);
+      return toUtm.inverse([c + col * a + row * b, f + col * d + row * e]);
     },
     index(lng, lat) {
       const [col, row] = this.toPixel(lng, lat);

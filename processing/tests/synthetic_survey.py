@@ -1,14 +1,18 @@
-"""Build a synthetic pair of Pix4D-style surveys with KNOWN misalignment and KNOWN ground change.
+"""Build three synthetic Pix4D-style surveys with KNOWN misalignment and KNOWN ground change.
 
 The surveys sit at the real site coordinates so the real tip outline in 02_masks.py applies.
 Everything is analytic, so the expected answer is known exactly:
   * October = terrain + trees in leaf + noise
   * March   = terrain + bare trees + three changes on the tip + noise, then moved by a known
               7-parameter transform (300 m height offset, sideways shift, tilt, rotation, scale)
-Changes on the tip (in October coordinates):
-  SLUMP   radius 10 m, -1.50 m   (must be detected as lower)
-  DEPOSIT radius  8 m, +1.20 m   (must be detected as higher)
-  SUBTLE  radius 12 m, -0.10 m   (below the threshold: must NOT be detected)
+  * December = terrain + bare trees + the March changes + a new GULLY + noise, moved by a different
+              known transform, over a wider area
+Changes on the tip (in October coordinates), present from the survey named onwards:
+  SLUMP   radius 10 m, -1.50 m   from March  (must be detected as lower)
+  DEPOSIT radius  8 m, +1.20 m   from March  (must be detected as higher)
+  SUBTLE  radius 12 m, -0.10 m   from March  (below the threshold: must NOT be detected)
+  GULLY   radius  9 m, -1.40 m   from December
+So October->March shows SLUMP and DEPOSIT, October->December shows all three, March->December only GULLY.
 """
 import numpy as np, rasterio
 from rasterio.transform import from_origin
@@ -21,9 +25,14 @@ TIP_C = (476145.0, 5730640.0)
 SLUMP = (476090.0, 5730600.0, 10.0, -1.50)
 DEPOSIT = (476200.0, 5730690.0, 8.0, +1.20)
 SUBTLE = (476160.0, 5730560.0, 12.0, -0.10)
+GULLY = (476120.0, 5730700.0, 9.0, -1.40)
+CHANGES = {"oct": [], "mar": [SLUMP, DEPOSIT, SUBTLE], "dec": [SLUMP, DEPOSIT, SUBTLE, GULLY]}
 # true transform: October frame = s*R*(raw - C) + C + T
 TRUE = dict(t=np.array([-0.7, 2.2, 298.6]), rot_deg=np.array([-0.28, -0.06, -0.09]), scale=1 - 175e-6,
             centre=np.array([476100.0, 5730600.0, 200.0]))
+TRUE_DEC = dict(t=np.array([1.4, -1.1, 301.9]), rot_deg=np.array([0.21, -0.12, 0.07]), scale=1 + 120e-6,
+                centre=TRUE["centre"])
+TRANSFORMS = {"mar": TRUE, "dec": TRUE_DEC}
 rng_trees = np.random.default_rng(42)
 TREES = np.c_[rng_trees.uniform(X0 + 20, X1 - 20, 220), rng_trees.uniform(Y0 + 20, Y1 - 20, 220)]
 TREES = TREES[np.hypot(TREES[:, 0] - TIP_C[0], TREES[:, 1] - TIP_C[1]) > 140]   # keep the tip mostly open
@@ -58,30 +67,36 @@ def trees(x, y, height):
 
 
 def surface(x, y, epoch):
-    z = terrain(x, y)
-    if epoch == "oct":
-        return z + trees(x, y, 12.0)
-    return z + trees(x, y, 4.0) + disc(x, y, SLUMP) + disc(x, y, DEPOSIT) + disc(x, y, SUBTLE)
+    z = terrain(x, y) + trees(x, y, 12.0 if epoch == "oct" else 4.0)
+    for spec in CHANGES[epoch]:
+        z = z + disc(x, y, spec)
+    return z
 
 
-def true_matrix():
-    R = Rotation.from_rotvec(np.radians(TRUE["rot_deg"])).as_matrix()
-    return TRUE["scale"] * R
+def true_change(x, y, a, b):
+    """Known change between epochs a and b, in October coordinates."""
+    return sum((disc(x, y, s) for s in CHANGES[b] if s not in CHANGES[a]), np.zeros_like(x))
 
 
-def raw_march_heights(x, y, iters=8):
-    """Height a misaligned March survey records at raw horizontal position (x, y).
+def true_matrix(epoch="mar"):
+    T = TRANSFORMS[epoch]
+    R = Rotation.from_rotvec(np.radians(T["rot_deg"])).as_matrix()
+    return T["scale"] * R
+
+
+def raw_heights(x, y, epoch, iters=8):
+    """Height a misaligned survey records at raw horizontal position (x, y).
 
     A raw point p maps to the true frame as P = M (p - C) + C + T. The raw DSM stores the z for which
     P lies on the true March surface, i.e. g(z) = P_z - surface(P_x, P_y) = 0. Solved by Newton steps
     (dP_z/dz = M[2, 2]); converges to sub-millimetre in a few iterations.
     """
-    M, C, T = true_matrix(), TRUE["centre"], TRUE["t"]
-    z = surface(x, y, "mar") - T[2]
+    M, C, T = true_matrix(epoch), TRANSFORMS[epoch]["centre"], TRANSFORMS[epoch]["t"]
+    z = surface(x, y, epoch) - T[2]
     for _ in range(iters):
         p = np.stack([x, y, z], -1)
         P = (p - C) @ M.T + C + T
-        g = P[..., 2] - surface(P[..., 0], P[..., 1], "mar")
+        g = P[..., 2] - surface(P[..., 0], P[..., 1], epoch)
         z = z - g / M[2, 2]
     return z
 
@@ -90,7 +105,8 @@ def footprint(x, y, which):
     """Irregular survey outlines, slightly different for each flight (ragged edges like Pix4D)."""
     cx, cy = (X0 + X1) / 2, (Y0 + Y1) / 2
     ang = np.arctan2(y - cy, x - cx)
-    rad = 285 + 12 * np.sin(3 * ang + (0.6 if which == "mar" else 0.0)) + 8 * np.cos(5 * ang)
+    phase, extra = {"oct": (0.0, 0), "mar": (0.6, 0), "dec": (1.7, 25)}[which]     # December flew a wider area
+    rad = 285 + extra + 12 * np.sin(3 * ang + phase) + 8 * np.cos(5 * ang)
     return np.hypot((x - cx) * 1.0, (y - cy) * 0.95) < rad
 
 
@@ -123,21 +139,27 @@ def write(path_dsm, path_ortho, z, transform, seed, img=None):
         o.write(np.concatenate([rgb, alpha[None]]))
 
 
-def build(out_dir):
-    tr = from_origin(X0, Y1, SRC_RES, SRC_RES)
-    W = int((X1 - X0) / SRC_RES); H = int((Y1 - Y0) / SRC_RES)
+NAMES = {"oct": "Nant Yr Odyn (October 2024)", "mar": "Nant Yr Odyn (March 2025)", "dec": "Nant Yr Odyn (December 2026)"}
+
+
+def build(out_dir, epochs=("oct", "mar", "dec")):
+    pad = 30.0
+    tr = from_origin(X0 - pad, Y1 + pad, SRC_RES, SRC_RES)
+    W = int((X1 - X0 + 2 * pad) / SRC_RES); H = int((Y1 - Y0 + 2 * pad) / SRC_RES)
     cols, rows = np.meshgrid(np.arange(W) + 0.5, np.arange(H) + 0.5)
     x, y = tr * (cols, rows)
     rng = np.random.default_rng(7)
-    oct_z = surface(x, y, "oct") + rng.normal(0, NOISE, x.shape)
-    oct_z[~footprint(x, y, "oct")] = np.nan
-    mar_z = raw_march_heights(x, y) + rng.normal(0, NOISE, x.shape)
-    mar_z[~footprint(x, y, "mar")] = np.nan
-    # orthomosaics: the same ground texture, seen from each survey's own (mis)registered position
-    M, C, T = true_matrix(), TRUE["centre"], TRUE["t"]
-    raw_z = np.where(np.isfinite(mar_z), mar_z, np.nanmedian(mar_z))
-    P = (np.stack([x, y, raw_z], -1) - C) @ M.T + C + T
-    img_oct = texture(x, y) + rng.normal(0, 8, x.shape)
-    img_mar = texture(P[..., 0], P[..., 1]) * 0.8 + 30 + rng.normal(0, 8, x.shape)   # different light
-    write(out_dir / "Nant Yr Odyn (October 2024)_dsm.tif", out_dir / "Nant Yr Odyn (October 2024)_transparent_mosaic_group1.tif", oct_z, tr, 1, img_oct)
-    write(out_dir / "Nant Yr Odyn (March 2025)_dsm.tif", out_dir / "Nant Yr Odyn (March 2025)_transparent_mosaic_group1.tif", mar_z, tr, 2, img_mar)
+    light = {"oct": (1.0, 0), "mar": (0.8, 30), "dec": (0.7, 45)}
+    for ep in epochs:
+        if ep == "oct":
+            z = surface(x, y, "oct") + rng.normal(0, NOISE, x.shape)
+            P = np.stack([x, y, z], -1)
+        else:
+            z = raw_heights(x, y, ep) + rng.normal(0, NOISE, x.shape)
+            M, C, T = true_matrix(ep), TRANSFORMS[ep]["centre"], TRANSFORMS[ep]["t"]
+            P = (np.stack([x, y, np.where(np.isfinite(z), z, np.nanmedian(z))], -1) - C) @ M.T + C + T
+        z[~footprint(x, y, ep)] = np.nan
+        # orthomosaic: the same ground texture, seen from each survey's own (mis)registered position, different light
+        gain, offset = light[ep]
+        img = texture(P[..., 0], P[..., 1]) * gain + offset + rng.normal(0, 8, x.shape)
+        write(out_dir / f"{NAMES[ep]}_dsm.tif", out_dir / f"{NAMES[ep]}_transparent_mosaic_group1.tif", z, tr, 1, img)

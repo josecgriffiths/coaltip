@@ -1,0 +1,41 @@
+{
+  "mar_stable_ours": {
+    "median_m": -0.0285,
+    "nmad_m": 0.2802786097747272,
+    "p2_5": -0.6504480481148,
+    "p97_5": 0.4131263732907997
+  },
+  "mar_tip_ours": {
+    "median_m": 0.1435,
+    "nmad_m": 0.252603769764339,
+    "p2_5": -0.502913776040275,
+    "p97_5": 0.5457931920882498
+  },
+  "mar_stable_ccicp": {
+    "median_m": 0.014,
+    "nmad_m": 0.23662295999999997,
+    "p2_5": -0.59212,
+    "p97_5": 0.5494599999999992
+  },
+  "mar_tip_ccicp": {
+    "median_m": 0.15905,
+    "nmad_m": 0.6608689499999999,
+    "p2_5": -1.0078,
+    "p97_5": 1.4061
+  },
+  "icp_refinement_from_ours": {
+    "rot_deg": [
+      -0.017734899029362438,
+      -0.02175615768964796,
+      -0.03658685524722123
+    ],
+    "translation_m": [
+      0.287460178137,
+      -0.006589137949,
+      0.125757575035
+    ],
+    "move_median_m": 0.25319611415471543,
+    "move_p95_m": 0.3339630532036109
+  },
+  "note": "C2M for 'ours' recomputed on 3 Dec 2026 for the current alignment (dense image tiles). ICP results unchanged (computed from scratch, or refined from the previous alignment, which differs by about 6 cm)."
+}

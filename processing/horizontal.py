@@ -2,7 +2,7 @@
 
 Heights on gently sloping ground say little about sideways position, so the sideways accuracy of the
 alignment is checked separately: features in the aligned March orthomosaic (tracks, rocks, edges of bare
-ground) are matched to the October orthomosaic in 32 m tiles away from the tip. The leftover offsets
+ground) are matched to the October orthomosaic in overlapping 32 m tiles away from the tip. The leftover offsets
 measure how far apart the two surveys still are sideways. Their spread (sigma_h, per axis) feeds the
 slope-dependent detection threshold, because a sideways error dx on a slope of angle a looks like a
 height change of dx * tan(a).
@@ -12,6 +12,10 @@ from scipy import ndimage as ndi
 from skimage.registration import phase_cross_correlation
 
 TILE_M = 32.0
+# Tiles overlap heavily (a new 32 m tile every 4 m). With only every 16 m, the result depended on exactly where the
+# tile lattice fell: on the real October/March pair the mean offset moved by up to 0.5 m and sigma_h from 0.68 to
+# 0.95 m as the lattice was shifted by a few metres. Dense sampling averages that out (see VERIFICATION.md).
+TILE_STEP_M = 4.0
 MIN_CORR = 0.25
 
 
@@ -29,8 +33,13 @@ def tile_offsets(ortho_ref, ortho_mov, transform, usable):
     valid = (ortho_ref[3] > 0) & (ortho_mov[3] > 0)
     win = np.outer(np.hanning(T), np.hanning(T))
     out = []
-    for i in range(0, ga.shape[0] - T, T // 2):
-        for j in range(0, ga.shape[1] - T, T // 2):
+    # Tiles sit on a fixed lattice in map coordinates (every TILE_STEP_M metres east and north), not relative to the
+    # grid's corner, so the result does not change when another survey widens the shared grid.
+    step = int(round(TILE_STEP_M / res))
+    i0 = int(round((transform.f % (step * res)) / res)) % step
+    j0 = int(round((-transform.c % (step * res)) / res)) % step
+    for i in range(i0, ga.shape[0] - T, step):
+        for j in range(j0, ga.shape[1] - T, step):
             sl = (slice(i, i + T), slice(j, j + T))
             if valid[sl].mean() < 0.98 or usable[sl].mean() < 0.4:
                 continue

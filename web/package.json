@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "build:single": "vite build --config vite.single.config.js && node scripts/make-single-file.mjs",
-    "test": "node --test tests/significance.test.mjs"
+    "test": "node --test tests/significance.test.mjs tests/grid.test.mjs"
   },
   "dependencies": {
     "geotiff": "2.1.3",

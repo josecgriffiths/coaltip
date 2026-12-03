@@ -11,8 +11,8 @@ const out = process.argv[2] || join(root, "coaltip-change-viewer.html");
 const types = { ".tif": "image/tiff", ".webp": "image/webp", ".json": "application/json", ".geojson": "application/geo+json" };
 const dataUrl = (file) => `data:${types[extname(file)] || "application/octet-stream"};base64,${readFileSync(join(dataDir, file)).toString("base64")}`;
 
-// swap every "data/..." path in the metadata for an embedded data: URL
-const meta = JSON.parse(readFileSync(join(dataDir, "meta.json"), "utf8"));
+// swap every "data/..." path for an embedded data: URL, and put each comparison's metadata inside the index
+const index = JSON.parse(readFileSync(join(dataDir, "index.json"), "utf8"));
 const embed = (v) => (typeof v === "string" && v.startsWith("data/") ? dataUrl(v.slice(5)) : v);
 const walk = (o) => {
   for (const [k, v] of Object.entries(o)) {
@@ -20,7 +20,12 @@ const walk = (o) => {
     else o[k] = embed(v);
   }
 };
-walk(meta.files);
+for (const pair of index.pairs) {
+  const meta = JSON.parse(readFileSync(join(dataDir, pair.meta.slice(5)), "utf8"));
+  walk(meta.files);
+  pair.metaData = meta;
+}
+index.tip = embed(index.tip);
 
 let html = readFileSync(join(dist, "index.html"), "utf8");
 const assets = readdirSync(join(dist, "assets"));
@@ -32,6 +37,6 @@ const cssText = readFileSync(join(dist, "assets", css), "utf8");
 html = html
   .replace(/<link rel="stylesheet"[^>]*href="[^"]*\.css"[^>]*>/, () => `<style>${cssText}</style>`)
   .replace(/<script type="module"[^>]*src="[^"]*\.js"[^>]*><\/script>/, () =>
-    `<script>window.__COALTIP_META__ = ${JSON.stringify(meta)};</script>\n<script type="module">${jsText}</script>`);
+    `<script>window.__COALTIP_INDEX__ = ${JSON.stringify(index)};</script>\n<script type="module">${jsText}</script>`);
 writeFileSync(out, html);
 console.log(`wrote ${out} (${(html.length / 1e6).toFixed(1)} MB)`);

@@ -1,0 +1,259 @@
+{
+ "site": "Nant yr Odyn coal tip",
+ "crs": "EPSG:32630",
+ "proj4": "+proj=utm +zone=30 +datum=WGS84 +units=m +no_defs",
+ "center": [
+  -3.3461097588874664,
+  51.725973354089
+ ],
+ "surveys": {
+  "2025-03": {
+   "label": "March 2025",
+   "drone": "DJI Mini 3",
+   "season": "Early spring, most trees bare",
+   "gsd_cm": 5.4
+  },
+  "2026-12": {
+   "label": "December 2026",
+   "drone": "DJI Mini 4 Pro",
+   "season": "Winter, trees bare",
+   "gsd_cm": 2.4
+  }
+ },
+ "pair": "2025-03_to_2026-12",
+ "reference": "2025-03",
+ "aligned": "2026-12",
+ "map_frame": "2024-10",
+ "grid": {
+  "res": 0.25,
+  "width": 2233,
+  "height": 2486,
+  "transform": [
+   0.24990437186808873,
+   -0.0005225970334552807,
+   475816.23562759283,
+   -0.0005213575976467691,
+   -0.24990152873464533,
+   5730928.796424517
+  ],
+  "coordinates": [
+   [
+    -3.3501616,
+    51.7287596
+   ],
+   [
+    -3.3420818,
+    51.7287729
+   ],
+   [
+    -3.3420584,
+    51.723187
+   ],
+   [
+    -3.3501373,
+    51.7231737
+   ]
+  ]
+ },
+ "edge_buffer_m": 30.0,
+ "final_key": "4_final",
+ "threshold": {
+  "nmad_m": 0.24145187072753904,
+  "sigma_h_m": 0.5318256349529897,
+  "lod_flat_m": 0.4732456666259765,
+  "lod_at_20deg_m": 0.6065490617817682,
+  "lod_at_35deg_m": 0.8698780878047881
+ },
+ "image_check": {
+  "before_step4": {
+   "tiles_measured": 3599,
+   "tiles_used": 713,
+   "mean_east_m": -0.30173562412342214,
+   "mean_north_m": 0.13450210378681626,
+   "sigma_h_m": 0.5473178056025523
+  },
+  "after_step4": {
+   "tiles_measured": 3642,
+   "tiles_used": 730,
+   "mean_east_m": -0.020017123287671235,
+   "mean_north_m": 0.023013698630136994,
+   "sigma_h_m": 0.5318256349529897
+  }
+ },
+ "cloudcompare": null,
+ "files": {
+  "dod": {
+   "4_final": "data/pairs/2025-03_to_2026-12/dod_4_final.tif"
+  },
+  "lod": "data/pairs/2025-03_to_2026-12/lod.tif",
+  "masks": "data/pairs/2025-03_to_2026-12/masks.tif",
+  "tip": "data/tip.geojson",
+  "ortho": {
+   "2025-03": {
+    "url": "data/pairs/2025-03_to_2026-12/ortho_2025-03.webp",
+    "coordinates": [
+     [
+      -3.3501648,
+      51.7287344
+     ],
+     [
+      -3.3420827,
+      51.7287582
+     ],
+     [
+      -3.3420405,
+      51.7231711
+     ],
+     [
+      -3.3501217,
+      51.7231473
+     ]
+    ]
+   },
+   "2026-12": {
+    "url": "data/pairs/2025-03_to_2026-12/ortho_2026-12.webp",
+    "coordinates": [
+     [
+      -3.3501648,
+      51.7287344
+     ],
+     [
+      -3.3420827,
+      51.7287582
+     ],
+     [
+      -3.3420405,
+      51.7231711
+     ],
+     [
+      -3.3501217,
+      51.7231473
+     ]
+    ]
+   }
+  },
+  "hillshade": {
+   "2025-03": {
+    "url": "data/hillshade_2025-03.webp",
+    "coordinates": [
+     [
+      -3.3501616,
+      51.7287596
+     ],
+     [
+      -3.3420818,
+      51.7287729
+     ],
+     [
+      -3.3420584,
+      51.723187
+     ],
+     [
+      -3.3501373,
+      51.7231737
+     ]
+    ]
+   }
+  }
+ },
+ "steps": [
+  {
+   "key": "0_raw",
+   "label": "No correction",
+   "blurb": "Heights straight from each drone's GNSS.",
+   "median_m": -109.62005615234375,
+   "nmad_m": 1.2615311645507812,
+   "lod95_m": 2.4726010825195313,
+   "tip_ground_median_m": -110.06653594970703,
+   "tip_ground_nmad_m": 0.6852862426757812
+  },
+  {
+   "key": "1_vertical",
+   "label": "Vertical shift",
+   "blurb": "Raise or lower the whole surface so stable ground matches.",
+   "shift_z_m": 109.62005615234375,
+   "median_m": 0.0,
+   "nmad_m": 1.2615311645507812,
+   "lod95_m": 2.4726010825195313,
+   "tip_ground_median_m": -0.44647979736328125,
+   "tip_ground_nmad_m": 0.6852862426757812
+  },
+  {
+   "key": "2_translation",
+   "label": "Horizontal + vertical shift",
+   "blurb": "Slide the surface sideways too (Nuth & Kaab 2011).",
+   "shift_x_m": 2.782171225351139,
+   "shift_y_m": -1.1365551326454861,
+   "shift_z_m": 110.21739673795341,
+   "median_m": 0.0013427734375,
+   "nmad_m": 0.926647622680664,
+   "lod95_m": 1.8162293404541014,
+   "tip_ground_median_m": -0.398162841796875,
+   "tip_ground_nmad_m": 0.7765235137939452
+  },
+  {
+   "key": "3_similarity",
+   "label": "Shift + tilt + rotation + scale",
+   "blurb": "Full 3D similarity transform fitted to stable-ground heights.",
+   "shift_x_m": 1.960039023187952,
+   "shift_y_m": 0.5440059307920185,
+   "shift_z_m": 110.062178030456,
+   "rot_x_deg": 0.2769741730994846,
+   "rot_y_deg": 0.025564748012827557,
+   "rot_z_deg": 0.03862033580677151,
+   "scale_ppm": -2955.3183196623368,
+   "median_m": 0.0049285888671875,
+   "nmad_m": 0.23208608093261718,
+   "lod95_m": 0.4548887186279297,
+   "tip_ground_median_m": -0.3021392822265625,
+   "tip_ground_nmad_m": 0.27330460510253907
+  },
+  {
+   "key": "4_final",
+   "label": "Plus sideways correction from the aerial images",
+   "blurb": "Shift measured by matching features in the two orthomosaics on stable ground.",
+   "shift_x_m": 1.65830339906453,
+   "shift_y_m": 0.6785080345788348,
+   "shift_z_m": 110.00813139959662,
+   "rot_x_deg": 0.2769741730994846,
+   "rot_y_deg": 0.025564748012827557,
+   "rot_z_deg": 0.03862033580677151,
+   "scale_ppm": -2955.3183196623368,
+   "image_shift_east_m": -0.30173562412342214,
+   "image_shift_north_m": 0.13450210378681626,
+   "median_m": 0.0,
+   "nmad_m": 0.24145187072753904,
+   "lod95_m": 0.4732456666259765,
+   "tip_ground_median_m": -0.294891357421875,
+   "tip_ground_nmad_m": 0.2928732238769531
+  }
+ ],
+ "deramp_test": {
+  "median_m": 0.0012359619140625,
+  "nmad_m": 0.18862791137695312,
+  "lod95_m": 0.36971070629882813,
+  "tip_ground_median_m": -0.049713134765625,
+  "tip_ground_nmad_m": 0.3030760528564453
+ },
+ "tip_local_test": {
+  "shift_x_m": 0.26850733623368606,
+  "shift_y_m": -0.5500494867339902,
+  "shift_z_m": 0.38663263650616386,
+  "shift_h_m": 0.6120871077449972,
+  "tip_nmad_before_m": 0.2928732238769531,
+  "tip_nmad_after_m": 0.16779242248535156,
+  "tip_frac_above_lod_before": 0.16433871307712955,
+  "tip_frac_above_lod_after": 0.06699684130236
+ },
+ "accuracy_check": {
+  "stable_abs_p95_m": 0.5630340576171875,
+  "stable_frac_beyond_lod": 0.05491605614669265,
+  "tip_steep_p2_5_m": -1.0226215362548827,
+  "tip_steep_p97_5_m": 0.24025192260742134
+ },
+ "web_grid_check": {
+  "nmad_m": 0.24145187072753904,
+  "abs_p95_m": 0.5630340576171875
+ },
+ "stable_area_m2": 64042.0625
+}

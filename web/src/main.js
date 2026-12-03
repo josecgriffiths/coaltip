@@ -1,7 +1,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./style.css";
 import maplibregl from "maplibre-gl";
-import { loadMeta, loadRaster, makeGrid } from "./data.js";
+import { loadIndex, loadMeta, loadRaster, makeGrid } from "./data.js";
 import { paintClasses, significantChange, CLASSES, canvasUrl, NODATA, BIT } from "./render.js";
 
 const $ = (id) => document.getElementById(id);
@@ -26,10 +26,38 @@ const BASE_STYLE = {
   ],
 };
 
-const SURVEY_DETAILS = {
-  "2024-10": { season: "Autumn, trees in leaf", gsd: "4.9 cm" },
-  "2025-03": { season: "Early spring, most trees bare", gsd: "5.4 cm" },
-};
+// "Oct 2024" from "October 2024"
+const short = (label) => label.replace(/^(\w{3})\w*/, "$1");
+// months between two survey keys ("YYYY-MM")
+const monthsApart = (a, b) => { const [ya, ma] = a.split("-").map(Number), [yb, mb] = b.split("-").map(Number); return (yb - ya) * 12 + (mb - ma); };
+
+/** Which comparison to show: ?from=YYYY-MM&to=YYYY-MM in the address, otherwise the index default. */
+function choosePair(index) {
+  const q = new URLSearchParams(location.search);
+  const want = `${q.get("from")}_to_${q.get("to")}`;
+  return index.pairs.find((p) => p.key === want) || index.pairs.find((p) => p.key === index.default) || index.pairs[0];
+}
+
+/** The From / To pickers. Changing them reloads the page for the new pair (the address can be shared). */
+function setupPickers(index, pair) {
+  const keys = Object.keys(index.surveys);
+  const from = $("pick-from"), to = $("pick-to");
+  const opt = (k, sel) => `<option value="${k}"${sel ? " selected" : ""}>${short(index.surveys[k].label)}</option>`;
+  const fillTo = (f, current) => {
+    const later = keys.filter((k) => k > f && index.pairs.some((p) => p.key === `${f}_to_${k}`));
+    to.innerHTML = later.map((k) => opt(k, k === current)).join("");
+    if (!later.includes(current)) to.value = later[later.length - 1];
+  };
+  from.innerHTML = keys.filter((k) => index.pairs.some((p) => p.reference === k)).map((k) => opt(k, k === pair.reference)).join("");
+  fillTo(pair.reference, pair.aligned);
+  const go = () => {
+    const q = new URLSearchParams(location.search);
+    q.set("from", from.value); q.set("to", to.value);
+    location.assign(`${location.pathname}?${q}${location.hash}`);
+  };
+  from.addEventListener("change", () => { fillTo(from.value, to.value); go(); });
+  to.addEventListener("change", go);
+}
 
 function boundsOf(coords) {
   const xs = coords.map((c) => c[0]), ys = coords.map((c) => c[1]);
@@ -115,7 +143,10 @@ document.addEventListener("keydown", (e) => {
 
 async function init() {
   showView();
-  const meta = await loadMeta();
+  const index = await loadIndex();
+  const pair = choosePair(index);
+  setupPickers(index, pair);
+  const meta = await loadMeta(pair);
   progress("Reading survey metadata…");
   const grid = makeGrid(meta);
   const steps = meta.steps;
@@ -125,7 +156,19 @@ async function init() {
   const ref = meta.surveys[meta.reference], tba = meta.surveys[meta.aligned];
 
   // ---------- text that comes from the processing results ----------
+  const lower = (t) => t.charAt(0).toLowerCase() + t.slice(1);
+  const gap = monthsApart(meta.reference, meta.aligned);
   const binds = {
+    ref_label: ref.label,
+    tba_label: tba.label,
+    tba_short: short(tba.label),
+    base_label: index.surveys[index.map_frame]?.label ?? ref.label,
+    gap: `${gap} months apart${pair.key === index.default ? " · first and latest surveys" : ""}`,
+    chip_left: `${ref.label} · ${lower(ref.season || "")}`,
+    chip_right: `${tba.label} · ${lower(tba.season || "")}`,
+    seasons: `${ref.label}: ${lower(ref.season || "n/a")}; ${tba.label}: ${lower(tba.season || "n/a")}`,
+    drones: ref.drone === tba.drone ? `both ${ref.drone}` : `${ref.drone} and ${tba.drone}`,
+    raw_dir: steps[0].median_m > 0 ? "risen" : "dropped",
     raw_offset: `${Math.abs(steps[0].median_m).toFixed(1)} m`,
     tilt: `${Math.abs(final.rot_x_deg).toFixed(2)}°`,
     stable_area: `${(meta.stable_area_m2 / 1e4).toFixed(1)} hectares`,
@@ -148,19 +191,39 @@ async function init() {
     // height change produced by the tilt across the north-south length of the site
     tilt_m: `${(Math.tan((Math.abs(final.rot_x_deg) * Math.PI) / 180) * meta.grid.height * meta.grid.res).toFixed(1)} m`,
   };
+  // whole-tip offset: real change is local, so a shift of the whole tip at once points to model distortion
+  const tipMed = final.tip_ground_median_m;
+  const dir = tipMed >= 0 ? "higher" : "lower";
+  binds.tip_offset_text = `Across the tip as a whole, the ${tba.label} surface sits a median ${Math.abs(tipMed).toFixed(2)} m ${dir} than ${ref.label}, while the reference ground matches. A shift of the whole tip at once is more likely a distortion in one of the 3D models than ground movement.`;
+  if (Math.abs(tipMed) >= 0.5 * th.lod_flat_m) {
+    $("tip-bias").hidden = false;
+    $("tip-bias").innerHTML = `<b>Caution:</b> the whole tip reads ${Math.abs(tipMed).toFixed(2)} m ${dir} in ${tba.label} than in ${ref.label}. This is likely model distortion, so some of the widespread colour may not be real ground change. <a href="#method">Details</a>`;
+  }
+  binds.gsds = `${ref.gsd_cm ?? "?"} cm and ${tba.gsd_cm ?? "?"} cm`;
+  const tc = index.tip_consistency;
+  if (tc) {
+    $("consistency").hidden = false;
+    const offs = Object.entries(tc.offsets_m).map(([k, v]) => `${index.surveys[k].label} ${signed(v)} m`).join(", ");
+    binds.consistency = `With ${Object.keys(tc.offsets_m).length} surveys, every pair of dates can be checked against the others. The comparisons agree with each other to within ${Math.max(0.01, tc.closure_rms_m).toFixed(2)} m, but the whole tip sits at a slightly different height in each model (${offs}, relative to their average). These whole-tip offsets are not ground movement; they show how much the 3D models themselves differ over the tip, and they affect every comparison involving that survey.`;
+  }
   const applyBinds = () => document.querySelectorAll("[data-bind]").forEach((n) => { if (binds[n.dataset.bind] != null) n.textContent = binds[n.dataset.bind]; });
   applyBinds();
 
+  // the CloudCompare check exists only for comparisons it was run on
+  document.querySelectorAll(".cc-only").forEach((n) => (n.hidden = !meta.cloudcompare));
+  document.querySelectorAll(".no-cc").forEach((n) => (n.hidden = !!meta.cloudcompare));
+  document.title = `Coal Tip Surface Change · ${ref.label} to ${tba.label}`;
+
   $("survey-cards").innerHTML = [meta.reference, meta.aligned].map((k, i) => {
-    const s = meta.surveys[k], d = SURVEY_DETAILS[k] || {};
+    const s = meta.surveys[k];
     return `<article class="survey-card">
       <span class="tag">Survey ${i + 1}${i === 0 ? " · reference" : " · aligned to survey 1"}</span>
       <h4>${s.label}</h4>
       <dl>
         <dt>Drone</dt><dd>${s.drone}</dd>
-        <dt>Conditions</dt><dd>${d.season || "n/a"}</dd>
+        <dt>Conditions</dt><dd>${s.season || "n/a"}</dd>
         <dt>Processing</dt><dd>Pix4Dmapper photogrammetry</dd>
-        <dt>Outputs</dt><dd>Surface model and orthomosaic, ${d.gsd || "n/a"} pixels</dd>
+        <dt>Outputs</dt><dd>Surface model and orthomosaic, ${s.gsd_cm ? `${s.gsd_cm} cm` : "n/a"} pixels</dd>
         <dt>Positioning</dt><dd>Drone GNSS only, no ground control</dd>
       </dl></article>`;
   }).join("");
@@ -188,7 +251,7 @@ async function init() {
 
   // ---------- Figure 1: change map ----------
   // leave room for the legend (right) and info card (left) so they never cover the survey
-  const changePadding = () => (window.innerWidth > 760 ? { top: 110, bottom: 48, left: 380, right: 320 } : { top: 250, bottom: 320, left: 16, right: 16 });
+  const changePadding = () => (window.innerWidth > 760 ? { top: 110, bottom: 48, left: 380, right: 320 } : { top: 300, bottom: 320, left: 16, right: 16 });
   const mapC = newMap("map-change", meta, { padding: changePadding() });
   mapC.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
   mapC.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
@@ -199,7 +262,7 @@ async function init() {
     loadRaster(meta.files.dod[FINAL_STEP]).then((r) => (progress("Loading change model…"), r)),
     loadRaster(meta.files.lod),
   ]);
-  const tipGeo = await (await fetch(meta.files.tip)).json();
+  const tipGeo = await (await fetch(index.tip || meta.files.tip)).json();
   // only the tip is assessed, so frame the map on it
   const tipBounds = boundsOf(tipGeo.features[0].geometry.coordinates[0]);
   mapC.fitBounds(tipBounds, { padding: changePadding(), duration: 0 });
@@ -223,6 +286,10 @@ async function init() {
   binds.tip_lower = pct(nLower);
   binds.tip_higher = pct(nHigher);
   binds.tip_within = `${((100 * (ground - nLower - nHigher)) / ground).toFixed(1)}%`;
+  const flagged = (100 * (nLower + nHigher)) / ground;
+  binds.verdict = flagged < 0.5
+    ? `Between ${ref.label} and ${tba.label}, no clear ground movement on the tip can be identified at this level of sensitivity. The few small coloured patches may be measurement error.`
+    : `Between ${ref.label} and ${tba.label}, ${flagged.toFixed(1)}% of the tip's open ground changed by more than the detection limit. Coloured areas show where the surface differs; each should be checked on site before it is treated as ground movement.`;
   applyBinds();
 
   const state = { change: true, raised: true, aerial: false };
@@ -275,7 +342,7 @@ async function init() {
         ? `<b>No measurable change</b><br><span class="muted">${signed(v / 100)} m, threshold here ±${here.toFixed(2)} m</span>`
         : `<b>No measurable change</b><br><span class="muted">isolated patch under 5 m²</span>`;
     }
-    else html = `<b>${signed(v / 100)} m</b><br><span class="muted">surface ${v > 0 ? "higher" : "lower"} in March (threshold here ±${(lodRaster.data[i] / 100).toFixed(2)} m)</span>`;
+    else html = `<b>${signed(v / 100)} m</b><br><span class="muted">surface ${v > 0 ? "higher" : "lower"} in ${tba.label} (threshold here ±${(lodRaster.data[i] / 100).toFixed(2)} m)</span>`;
     hover.innerHTML = html;
     hover.hidden = false;
     const W = mapC.getContainer().clientWidth;

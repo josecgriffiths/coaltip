@@ -1,4 +1,4 @@
-"""Step 3: move the March 2025 DSM onto the October 2024 DSM using stable ground only, then work out
+"""Step 3 (per comparison): move the later survey's DSM (TBA) onto the earlier one (REF) using stable ground only, then work out
 how big a height change has to be before it can be trusted.
 
 Alignment, in the order it is built up (each step is reported; step 4 is the one used for the map):
@@ -29,14 +29,17 @@ from config import *
 from simtrans import Sim3, fit, apply, nmad
 from vegetation import tall_or_rough, dilate
 from horizontal import tile_offsets, summarise
+from frames import horizontal_affine
 warnings.filterwarnings("ignore")
 
+pair_dirs()
+print("comparison", PAIR)
 with rasterio.open(WORK / f"dsm_{REF}.tif") as d:
     prof, tr, crs = d.profile, d.transform, d.crs
     ref = d.read(1, masked=True).filled(np.nan).astype(np.float64)
 raw = rasterio.open(WORK / f"dsm_{TBA}.tif").read(1, masked=True).filled(np.nan).astype(np.float64)
-M = np.load(WORK / "masks.npz"); stable, tip, inner = M["stable"], M["tip"], M["inner"]
-veg = M["vegetation"]          # replaced after alignment by a mask built from the aligned March surface
+M = np.load(PAIR_WORK / "masks.npz"); stable, tip, inner = M["stable"], M["tip"], M["inner"]
+veg = M["vegetation"]          # replaced after alignment by a mask built from the aligned later surface
 res = tr.a
 ortho_ref = rasterio.open(WORK / f"ortho_{REF}.tif").read()
 ortho_raw = rasterio.open(WORK / f"ortho_{TBA}.tif").read()
@@ -44,13 +47,6 @@ ortho_raw = rasterio.open(WORK / f"ortho_{TBA}.tif").read()
 
 def as_dem(a):
     return xdem.DEM.from_array(np.where(np.isfinite(a), a, NODATA).astype(np.float32), tr, crs, nodata=NODATA)
-
-
-def horizontal_affine(sim):
-    """The sideways part of a similarity transform, as an affine for warping the orthomosaic."""
-    A = sim.s * sim.R[:2, :2]; c = sim.c[:2]; t = sim.p[:2]
-    b = c + t - A @ c
-    return Affine(A[0, 0], A[0, 1], b[0], A[1, 0], A[1, 1], b[1])
 
 
 def warp_ortho(sim):
@@ -91,7 +87,7 @@ s3 = apply(sim3, raw, tr).astype(np.float64)
 steps.append(("3_similarity", "Shift + tilt + rotation + scale", "Full 3D similarity transform fitted to stable-ground heights.", s3,
               {k: float(v) for k, v in sim3.describe().items()}))
 
-# vegetation in aligned positions (October trees + March trees after step 3)
+# vegetation in aligned positions (reference-survey trees + later-survey trees after step 3)
 veg_ref, _ = tall_or_rough(ref, res)
 veg_tba, _ = tall_or_rough(s3, res)
 veg = dilate(veg_ref | veg_tba, res) & np.isfinite(ref)
@@ -115,7 +111,7 @@ print("image check after step 4: ", after)
 final = s4
 veg_tba, _ = tall_or_rough(final, res)
 veg = dilate(veg_ref | veg_tba, res) & np.isfinite(ref)
-np.save(WORK / "vegetation_aligned.npy", veg)
+np.save(PAIR_WORK / "vegetation_aligned.npy", veg)
 
 report = {"reference": REF, "aligned": TBA, "grid_res_m": res, "stable_area_m2": float(stable.sum() * res * res),
           "final_key": "4_final", "similarity": {"params": sim4.p.tolist(), "centre": sim4.c.tolist()},
@@ -124,7 +120,7 @@ for key, label, blurb, dem, params in steps:
     st = stats(dem); report["steps"].append({"key": key, "label": label, "blurb": blurb, **params, **st})
     print(f"{key:14s} NMAD {st['nmad_m']:.3f}  LoD95 {st['lod95_m']:.2f}  bias {st['median_m']:+.2f}  tip {st['tip_ground_median_m']:+.2f} (tip NMAD {st['tip_ground_nmad_m']:.2f})")
     p = prof.copy(); p.update(nodata=NODATA)
-    with rasterio.open(WORK / f"dsm_{TBA}_{key}.tif", "w", **p) as o:
+    with rasterio.open(PAIR_WORK / f"dsm_{TBA}_{key}.tif", "w", **p) as o:
         o.write(np.where(np.isfinite(dem), dem, NODATA).astype(np.float32), 1)
 
 # per-pixel level of detection
@@ -134,7 +130,7 @@ ref_s = np.where(np.isfinite(ref), ref, np.nanmedian(ref))
 gy, gx = np.gradient(ndi.gaussian_filter(ref_s, 1.0 / res), res)          # slope at ~1 m scale
 tan_slope = np.hypot(gx, gy)
 lod = 1.96 * np.sqrt(fin["nmad_m"] ** 2 + (sigma_h * tan_slope) ** 2)
-np.save(WORK / "lod.npy", lod.astype(np.float32))
+np.save(PAIR_WORK / "lod.npy", lod.astype(np.float32))
 report["threshold"] = {"nmad_m": fin["nmad_m"], "sigma_h_m": sigma_h, "lod_flat_m": 1.96 * fin["nmad_m"],
                        "lod_at_20deg_m": float(1.96 * np.hypot(fin["nmad_m"], sigma_h * np.tan(np.radians(20)))),
                        "lod_at_35deg_m": float(1.96 * np.hypot(fin["nmad_m"], sigma_h * np.tan(np.radians(35))))}
@@ -181,10 +177,10 @@ print(f"{'tip-only test':14s} extra shift {report['tip_local_test']['shift_h_m']
 
 # keep the useful products for QGIS
 p = prof.copy(); p.update(nodata=NODATA)
-with rasterio.open(OUTPUTS / f"dsm_{TBA}_aligned_to_{REF}.tif", "w", **p) as o:
+with rasterio.open(PAIR_OUT / f"dsm_{TBA}_aligned_to_{REF}.tif", "w", **p) as o:
     o.write(np.where(np.isfinite(final), final, NODATA).astype(np.float32), 1)
-with rasterio.open(OUTPUTS / f"dod_{TBA}_minus_{REF}.tif", "w", **p) as o:
+with rasterio.open(PAIR_OUT / f"dod_{TBA}_minus_{REF}.tif", "w", **p) as o:
     o.write(np.where(np.isfinite(dh_final), dh_final, NODATA).astype(np.float32), 1)
-with rasterio.open(OUTPUTS / "level_of_detection.tif", "w", **p) as o:
+with rasterio.open(PAIR_OUT / "level_of_detection.tif", "w", **p) as o:
     o.write(np.where(np.isfinite(ref), lod, NODATA).astype(np.float32), 1)
-json.dump(report, open(OUTPUTS / "coregistration_report.json", "w"), indent=2)
+json.dump(report, open(PAIR_OUT / "coregistration_report.json", "w"), indent=2)

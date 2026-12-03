@@ -1,9 +1,10 @@
 // Change-map logic: which pixels count as significant change, and how they are coloured.
 // The DoD raster is Int16 centimetres (March minus October); -32768 = no data.
-// Mask bits: 1 stable ground, 2 vegetation, 4 tip, 8 survey edge band.
+// Mask bits: 1 stable ground, 2 vegetation (either survey), 4 tip, 8 survey edge band,
+// 16 vegetation in the earlier survey, 32 vegetation in the later survey (labels only).
 
 export const NODATA = -32768;
-export const BIT = { stable: 1, veg: 2, tip: 4, edge: 8 };
+export const BIT = { stable: 1, veg: 2, tip: 4, edge: 8, vegRef: 16, vegTba: 32 };
 
 /** Turn a canvas into an object URL for a MapLibre image source. */
 export function canvasUrl(canvas) {

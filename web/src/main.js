@@ -197,7 +197,8 @@ async function init() {
   binds.tip_offset_text = `Across the tip as a whole, the ${tba.label} surface sits a median ${Math.abs(tipMed).toFixed(2)} m ${dir} than ${ref.label}, while the reference ground matches. A shift of the whole tip at once is more likely a distortion in one of the 3D models than ground movement.`;
   if (Math.abs(tipMed) >= 0.5 * th.lod_flat_m) {
     $("tip-bias").hidden = false;
-    $("tip-bias").innerHTML = `<b>Caution:</b> the whole tip reads ${Math.abs(tipMed).toFixed(2)} m ${dir} in ${tba.label} than in ${ref.label}. This is likely model distortion, so some of the widespread colour may not be real ground change. <a href="#method">Details</a>`;
+    $("tip-bias").innerHTML = `<b>Caution:</b> the whole tip reads ${Math.abs(tipMed).toFixed(2)} m ${dir} in ${tba.label} than in ${ref.label}. This is likely model distortion, so some of the widespread colour may not be real ground change. <a href="#method">Details</a>
+      <label class="switch mini"><input type="checkbox" id="adjust-toggle" /><span class="track" aria-hidden="true"><span class="thumb"></span></span><span class="switch-text">Remove this offset<small>adjusted view, labelled as such</small></span></label>`;
   }
   binds.gsds = `${ref.gsd_cm ?? "?"} cm and ${tba.gsd_cm ?? "?"} cm`;
   const tc = index.tip_consistency;
@@ -274,28 +275,38 @@ async function init() {
 
   // significant change: inside the tip only, at least the local threshold, patches of at least 5 m²
   const minPx = Math.round(5 / (meta.grid.res * meta.grid.res));
-  const sig = significantChange(dod, masks.data, { lod: lodRaster.data, minPx });
-  let ground = 0, nLower = 0, nHigher = 0;
-  for (let i = 0; i < sig.length; i++) {
-    const m = masks.data[i];
-    if (m === 255 || !(m & BIT.tip) || m & (BIT.veg | BIT.edge) || dod.data[i] === NODATA) continue;
-    ground++;
-    if (sig[i] < 0) nLower++; else if (sig[i] > 0) nHigher++;
-  }
-  const pct = (n) => { const v = (100 * n) / ground; return `${v < 0.1 ? v.toFixed(2) : v.toFixed(1)}%`; };
-  binds.tip_lower = pct(nLower);
-  binds.tip_higher = pct(nHigher);
-  binds.tip_within = `${((100 * (ground - nLower - nHigher)) / ground).toFixed(1)}%`;
-  const flagged = (100 * (nLower + nHigher)) / ground;
-  binds.verdict = flagged < 0.5
-    ? `Between ${ref.label} and ${tba.label}, no clear ground movement on the tip can be identified at this level of sensitivity. The few small coloured patches may be measurement error.`
-    : `Between ${ref.label} and ${tba.label}, ${flagged.toFixed(1)}% of the tip's open ground changed by more than the detection limit. Coloured areas show where the surface differs; each should be checked on site before it is treated as ground movement.`;
-  applyBinds();
+  // Optional adjusted view: remove the whole-tip offset (offered only when the caution is shown). Real change is
+  // local, so a shift of the whole tip at once is treated as model distortion. Clearly labelled as adjusted.
+  const offsetCm = Math.round(tipMed * 100);
+  const adjusted = { ...dod, data: dod.data.map((v) => (v === NODATA ? v : v - offsetCm)) };
+  let cur = dod, sig;
+  const pct = (n, ground) => { const v = (100 * n) / ground; return `${v < 0.1 ? v.toFixed(2) : v.toFixed(1)}%`; };
+  const updateStats = (isAdj) => {
+    sig = significantChange(cur, masks.data, { lod: lodRaster.data, minPx });
+    let ground = 0, nLower = 0, nHigher = 0;
+    for (let i = 0; i < sig.length; i++) {
+      const m = masks.data[i];
+      if (m === 255 || !(m & BIT.tip) || m & (BIT.veg | BIT.edge) || cur.data[i] === NODATA) continue;
+      ground++;
+      if (sig[i] < 0) nLower++; else if (sig[i] > 0) nHigher++;
+    }
+    binds.tip_lower = pct(nLower, ground);
+    binds.tip_higher = pct(nHigher, ground);
+    binds.tip_within = `${((100 * (ground - nLower - nHigher)) / ground).toFixed(1)}%`;
+    const flagged = (100 * (nLower + nHigher)) / ground;
+    const how = isAdj ? ` (adjusted view: whole-tip offset of ${signed(tipMed)} m removed)` : "";
+    binds.verdict = flagged < 0.5
+      ? `Between ${ref.label} and ${tba.label}${how}, no clear ground movement on the tip can be identified at this level of sensitivity. The few small coloured patches may be measurement error.`
+      : `Between ${ref.label} and ${tba.label}${how}, ${flagged.toFixed(1)}% of the tip's open ground changed by more than the detection limit. Coloured areas show where the surface differs; each should be checked on site before it is treated as ground movement.`;
+    binds.legend_title = isAdj ? "Change in surface height (adjusted)" : "Change in surface height";
+    applyBinds();
+  };
+  updateStats(false);
 
-  const state = { change: true, raised: true, aerial: false };
+  const state = { change: true, raised: true, aerial: false, adjust: false };
   const canvas = document.createElement("canvas");
   const render = async () => {
-    paintClasses(canvas, dod, masks.data, sig, { showRaised: state.raised, washMasked: !state.aerial });
+    paintClasses(canvas, cur, masks.data, sig, { showRaised: state.raised, washMasked: !state.aerial });
     return canvasUrl(canvas);
   };
   let changeUrl = await render();
@@ -317,6 +328,13 @@ async function init() {
   $("change-toggle").addEventListener("change", (e) => { state.change = e.target.checked; refresh(); });
   $("raised-toggle").addEventListener("change", (e) => { state.raised = e.target.checked; refresh(); });
   $("aerial-toggle").addEventListener("change", (e) => { state.aerial = e.target.checked; refresh(); });
+  $("adjust-toggle")?.addEventListener("change", (e) => {
+    state.adjust = e.target.checked;
+    cur = state.adjust ? adjusted : dod;
+    updateStats(state.adjust);
+    document.querySelector(".legend").classList.toggle("adjusted", state.adjust);
+    refresh();
+  });
 
   // dim everything outside the tip so attention stays on the assessed area
   const ring = tipGeo.features[0].geometry.coordinates[0];
@@ -330,19 +348,28 @@ async function init() {
   const hover = $("hover");
   mapC.on("mousemove", (e) => {
     const i = grid.index(e.lngLat.lng, e.lngLat.lat);
-    const v = i >= 0 ? dod.data[i] : NODATA;
+    const v = i >= 0 ? cur.data[i] : NODATA;
+    const asMeasured = state.adjust && i >= 0 ? ` (${signed(dod.data[i] / 100)} m as measured)` : "";
     if (v === NODATA) return (hover.hidden = true);
     const m = masks.data[i];
     let html;
     if (!(m & BIT.tip)) html = `<b>Outside the tip</b><br><span class="muted">not assessed</span>`;
-    else if (m & BIT.veg || m & BIT.edge) html = `<b>Not assessed</b><br><span class="muted">${m & BIT.veg ? "trees or scrub" : "survey edge"}</span>`;
+    else if (m & BIT.veg || m & BIT.edge) {
+      const r = m & BIT.vegRef, t = m & BIT.vegTba;
+      const why = !(m & BIT.veg) ? "survey edge"
+        : r && t ? "trees or scrub in both surveys"
+        : r ? `trees or scrub in ${ref.label}, not in ${tba.label}`
+        : t ? `trees or scrub in ${tba.label}, not in ${ref.label}`
+        : "trees or scrub";
+      html = `<b>Not assessed</b><br><span class="muted">${why}</span>`;
+    }
     else if (!sig[i]) {
       const here = lodRaster.data[i] / 100;
       html = Math.abs(v) < lodRaster.data[i]
-        ? `<b>No measurable change</b><br><span class="muted">${signed(v / 100)} m, threshold here ±${here.toFixed(2)} m</span>`
+        ? `<b>No measurable change</b><br><span class="muted">${signed(v / 100)} m${asMeasured}, threshold here ±${here.toFixed(2)} m</span>`
         : `<b>No measurable change</b><br><span class="muted">isolated patch under 5 m²</span>`;
     }
-    else html = `<b>${signed(v / 100)} m</b><br><span class="muted">surface ${v > 0 ? "higher" : "lower"} in ${tba.label} (threshold here ±${(lodRaster.data[i] / 100).toFixed(2)} m)</span>`;
+    else html = `<b>${signed(v / 100)} m${state.adjust ? " adjusted" : ""}</b><br><span class="muted">surface ${v > 0 ? "higher" : "lower"} in ${tba.label}${asMeasured} (threshold here ±${(lodRaster.data[i] / 100).toFixed(2)} m)</span>`;
     hover.innerHTML = html;
     hover.hidden = false;
     const W = mapC.getContainer().clientWidth;

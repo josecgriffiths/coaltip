@@ -12,6 +12,7 @@ from config import *
 from hillshade import hillshade
 from simtrans import Sim3
 from frames import to_base, horizontal_affine
+from vegetation import tall_or_rough, dilate
 
 pair_dirs()
 rep = json.load(open(PAIR_OUT / "coregistration_report.json"))
@@ -60,9 +61,20 @@ write_int(PAIR_WEB / f"dod_{FINAL}.tif", np.where(np.isfinite(dod), np.round(dod
 lod = block(np.load(PAIR_WORK / "lod.npy").astype(float), f)
 write_int(PAIR_WEB / "lod.tif", np.where(np.isfinite(dod), np.ceil(lod * 100), -32768), "int16", -32768)
 
-# mask bits: 1 stable ground, 2 vegetation, 4 tip, 8 survey edge band (EDGE_BUFFER, least reliable)
+# mask bits: 1 stable ground, 2 vegetation (in either survey), 4 tip, 8 survey edge band (EDGE_BUFFER, least reliable),
+# 16 vegetation in the reference survey, 32 vegetation in the later survey (so the map can say WHEN there were trees).
+# Same rule as 03_coregister.py: dilate(veg_ref | veg_tba) == dilate(veg_ref) | dilate(veg_tba).
 veg_aligned = np.load(PAIR_WORK / "vegetation_aligned.npy")
+aligned = read(PAIR_WORK / f"dsm_{TBA}_{FINAL}.tif")
+veg_r = dilate(tall_or_rough(ref, ANALYSIS_RES)[0], ANALYSIS_RES) & np.isfinite(ref)
+veg_t = dilate(tall_or_rough(aligned, ANALYSIS_RES)[0], ANALYSIS_RES) & np.isfinite(ref)
+# The aligned surface is re-read from its Float32 file, so a handful of borderline pixels can differ from step 3;
+# keep the step-3 mask as the authority (it decides what is assessed) and only use these bits for the label.
+mismatch = float(np.mean((veg_r | veg_t) != veg_aligned))
+veg_r &= veg_aligned; veg_t = (veg_t & veg_aligned) | (veg_aligned & ~veg_r)
+print(f"per-survey vegetation labels: {mismatch:.5%} of pixels reconciled with the step-3 mask")
 bits = ((block(M["stable"], f, "any") * 1) | (block(veg_aligned, f, "any") * 2)
+        | (block(veg_r, f, "any") * 16) | (block(veg_t, f, "any") * 32)
         | ((block(M["tip"].astype(float), f) >= 0.5) * 4) | ((block(M["inner"].astype(float), f) < 0.5) * 8))
 write_int(PAIR_WEB / "masks.tif", bits, "uint8", 255)
 

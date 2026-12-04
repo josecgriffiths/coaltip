@@ -303,7 +303,7 @@ async function init() {
   };
   updateStats(false);
 
-  const state = { change: true, raised: true, aerial: false, adjust: false };
+  const state = { change: true, raised: true, aerial: false, adjust: false, water: false };
   const canvas = document.createElement("canvas");
   const render = async () => {
     paintClasses(canvas, cur, masks.data, sig, { showRaised: state.raised, washMasked: !state.aerial });
@@ -311,6 +311,24 @@ async function init() {
   };
   let changeUrl = await render();
   addImage(mapC, "change", { url: changeUrl, coordinates: meta.grid.coordinates }, { nearest: true });
+  // surface water flow for the later survey (optional: present when the pipeline had the LiDAR)
+  const water = index.water?.[meta.aligned];
+  if (water) {
+    addImage(mapC, "water", water, { paint: { "raster-opacity": 0.95 } });
+    mapC.setLayoutProperty("water", "visibility", "none");
+    $("water-switch").hidden = false;
+    const ha = (v) => (v >= 10 ? v.toFixed(0) : v.toFixed(1));
+    binds.water_note = `The main stream along the foot of the tip drains about ${ha(water.largest_flow_at_tip_foot_ha)} ha. `
+      + (water.ponds_on_tip_count ? `${water.ponds_on_tip_count} hollow${water.ponds_on_tip_count > 1 ? "s" : ""} on the tip would hold water (${Math.round(water.ponds_on_tip_m2)} m², up to ${water.max_pond_depth_m.toFixed(1)} m deep). ` : "No hollows on the tip would hold water. ")
+      + "A guide to where water runs, not a flood model.";
+    applyBinds();
+    $("water-toggle").addEventListener("change", (e) => {
+      state.water = e.target.checked;
+      mapC.setLayoutProperty("water", "visibility", state.water ? "visible" : "none");
+      $("water-key").hidden = !state.water;
+      document.querySelector(".legend").classList.toggle("water-on", state.water);
+    });
+  }
   const refresh = async () => {
     const url = await render();
     mapC.getSource("change").updateImage({ url, coordinates: meta.grid.coordinates });

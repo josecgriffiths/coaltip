@@ -67,5 +67,121 @@
    "2025-03_to_2026-12": -0.294891357421875
   },
   "closure_rms_m": 0.006001790364583343
+ },
+ "water": {
+  "2024-10": {
+   "label": "October 2024",
+   "url": "data/water/water_2024-10.webp",
+   "coordinates": [
+    [
+     -3.3500762,
+     51.7285099
+    ],
+    [
+     -3.3420549,
+     51.7285335
+    ],
+    [
+     -3.3420171,
+     51.7235254
+    ],
+    [
+     -3.3500375,
+     51.7235018
+    ]
+   ],
+   "catchment_onto_tip_ha": 47.1641,
+   "catchment_reaches_window_edge": true,
+   "largest_flow_at_tip_foot_ha": 39.573931441025195,
+   "tip_area_ha": 6.0062,
+   "ponds_on_tip_m2": 467.0,
+   "ponds_on_tip_count": 2,
+   "ponds_total_m2": 582.0,
+   "max_pond_depth_m": 2.0786256046899325,
+   "inflows_over_1ha": 6,
+   "largest_inflow_ha": 24.0789,
+   "outflows_over_1ha": 4,
+   "largest_outflow_ha": 37.0806,
+   "open_ground_share": 0.3629177071936257,
+   "lidar_fit_nmad_m": 0.35473377770989695,
+   "drone_vs_lidar_p95_m": 0.7500252205057905,
+   "filled_area_ha": 0.0775
+  },
+  "2025-03": {
+   "label": "March 2025",
+   "url": "data/water/water_2025-03.webp",
+   "coordinates": [
+    [
+     -3.3503058,
+     51.7286425
+    ],
+    [
+     -3.3419257,
+     51.7286563
+    ],
+    [
+     -3.3419024,
+     51.7230929
+    ],
+    [
+     -3.3502816,
+     51.7230791
+    ]
+   ],
+   "catchment_onto_tip_ha": 23.0992,
+   "catchment_reaches_window_edge": false,
+   "largest_flow_at_tip_foot_ha": 48.31641764165415,
+   "tip_area_ha": 6.005,
+   "ponds_on_tip_m2": 541.0,
+   "ponds_on_tip_count": 2,
+   "ponds_total_m2": 744.0,
+   "max_pond_depth_m": 2.300758603101599,
+   "inflows_over_1ha": 3,
+   "largest_inflow_ha": 20.4991,
+   "outflows_over_1ha": 5,
+   "largest_outflow_ha": 21.1513,
+   "open_ground_share": 0.5532833753595908,
+   "lidar_fit_nmad_m": 0.1272751252804817,
+   "drone_vs_lidar_p95_m": 0.3068195596305699,
+   "filled_area_ha": 0.0971
+  },
+  "2026-12": {
+   "label": "December 2026",
+   "url": "data/water/water_2026-12.webp",
+   "coordinates": [
+    [
+     -3.350218,
+     51.7288401
+    ],
+    [
+     -3.3421396,
+     51.7288549
+    ],
+    [
+     -3.3421138,
+     51.7232909
+    ],
+    [
+     -3.3501911,
+     51.7232762
+    ]
+   ],
+   "catchment_onto_tip_ha": 47.6652,
+   "catchment_reaches_window_edge": true,
+   "largest_flow_at_tip_foot_ha": 39.07438692288455,
+   "tip_area_ha": 6.0224,
+   "ponds_on_tip_m2": 470.0,
+   "ponds_on_tip_count": 2,
+   "ponds_total_m2": 646.0,
+   "max_pond_depth_m": 2.24726967586426,
+   "inflows_over_1ha": 5,
+   "largest_inflow_ha": 37.3087,
+   "outflows_over_1ha": 5,
+   "largest_outflow_ha": 37.8313,
+   "open_ground_share": 0.39820124191387285,
+   "lidar_fit_nmad_m": 0.24979992563745632,
+   "drone_vs_lidar_p95_m": 0.6035572475956147,
+   "filled_area_ha": 0.0937
+  }
  }
 }

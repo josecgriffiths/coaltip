@@ -7,3 +7,4 @@ pillow
 scikit-image
 pytest
 laspy
+pysheds>=0.5

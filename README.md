@@ -27,6 +27,8 @@ Run everything with `python run_all.py`. It runs `01` once for all surveys, then
 
 **December 2026 files:** Pix4D exported 2.43 cm pixels (about 0.9 GB per file). They were block-averaged 5 x 5 to 12.15 cm on the laptop before upload, keeping the same corner and coordinate system (`processing/tools/shrink_pix4d.py`). The pipeline then averages to 0.25 m as for the other surveys.
 
+**Water flow (`06_water_flow.py`, `water.py`):** for each survey, a 1 m ground surface (the drone survey where it shows open ground away from its edges, the Welsh Government LiDAR bare-earth model under trees and scrub and for 600 m around) is routed downhill with pysheds: depressions filled, D8 and D-infinity flow, hollows at least 0.15 m deep and 20 m². The website's "Show water flow" switch shows it for the later survey of the pair. Needs the LiDAR file: `set COALTIP_LIDAR=C:\path\to\lidar_dtm.tif` (British National Grid; Open Government Licence v3.0, "Contains Welsh Government LiDAR data © Crown copyright"). Without it the step is skipped. It shows where water would run, not how much: it is not a flood model and cannot see drains or culverts.
+
 **Adding a survey:** put its Pix4D DSM and orthomosaic in the input folder, add one line to `SURVEYS` in `config.py`, and run `python run_all.py`.
 
 **Map position of each comparison (`frames.py`):** each comparison is aligned in its earlier survey's own frame. Comparisons that start at the first survey (October 2024) are drawn as they are. Comparisons that start later are drawn through the alignment of that survey onto October 2024, so a feature appears in the same place whichever dates are chosen. Only the map position (the GeoTIFF transform) changes; the change values are never resampled.

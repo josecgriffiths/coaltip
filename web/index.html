@@ -122,6 +122,20 @@
             <span class="track" aria-hidden="true"><span class="thumb"></span></span>
             <span class="switch-text">Show aerial image<small><span data-bind="tba_label">March 2025</span> drone survey</small></span>
           </label>
+          <label class="switch" id="water-switch" hidden>
+            <input type="checkbox" id="water-toggle" />
+            <span class="track" aria-hidden="true"><span class="thumb"></span></span>
+            <span class="switch-text">Show water flow<small>where rain would run and collect, <span data-bind="tba_label">March 2025</span> surface</small></span>
+          </label>
+          </div>
+          <div class="water-key" id="water-key" hidden>
+            <h2>Surface water, <span data-bind="tba_short">Mar 2025</span></h2>
+            <div class="water-ramp" aria-hidden="true"></div>
+            <div class="ramp-labels"><span>0.05 ha</span><span>ground drained</span><span>100 ha</span></div>
+            <ul class="legend-keys water-keys">
+              <li><i class="key key-pond"></i><span>Hollows where water collects<small>at least 15 cm deep and 20 m²</small></span></li>
+            </ul>
+            <p class="water-note" data-bind="water_note"></p>
           </div>
           <h2 data-bind="legend_title">Change in surface height</h2>
           <div class="legend-cols">
@@ -294,6 +308,16 @@
               first two surveys has not been repeated for this pair of dates.</li>
           </ul>
 
+          <h3>Water flow layer</h3>
+          <p class="para">The "Show water flow" switch shows where rain falling on and around the tip would run over the ground and
+            where it would collect, for the later survey of the pair. A 1 m ground surface is built from the drone survey where it
+            shows open ground, and from the Welsh Government LiDAR bare-earth model under trees and scrub and for 600 m around
+            the survey, so water arriving from upslope is counted. Hollows are filled, and the water is routed downhill from
+            cell to cell. The colour shows how much ground drains through each point, from 0.05 ha (where water starts to
+            gather) to 100 ha (the main streams).</p>
+          <p class="tech">D-infinity flow routing on a lightly smoothed surface (pysheds); hollows at least 0.15 m deep and 20 m²
+            are shown as places where water collects. The same method as the coal tip mapping project's runoff model.</p>
+
           <h3>What the map shows</h3>
           <ul class="bullets">
             <li>On the tip's open ground, <span data-bind="tip_within">99%</span> of the surface shows no measurable change.</li>
@@ -335,6 +359,7 @@
             <article><h4>Survey edges</h4><p>Models are least reliable near their edges, where fewer photographs overlap. Anywhere within <span data-bind="edge">30</span> m of the survey edges is not assessed.</p></article>
             <article class="cc-only"><h4>Different alignments, same reference ground</h4><p>Several alignment methods fit the reference ground almost equally well but place the tip differently. CloudCompare's registration on its own, for example, matched the reference ground as well as this method but left a much larger mismatch on the tip (typical spread <span data-bind="cc_tip_nmad_icp">0.66</span> m against <span data-bind="cc_tip_nmad">0.24</span> m). The image-based sideways check is what separates them.</p></article>
             <article><h4>Many points tested at once</h4><p>Each square is tested separately, so a few unchanged squares will pass the 95% threshold by chance. Patches smaller than 5 m² are removed to limit this, but single small patches should not be over-interpreted.</p></article>
+            <article><h4>Water flow is a guide, not a flood model</h4><p>The water layer shows where water would run over the ground surface. It says nothing about how much water, how fast, how much soaks into the tip, or drains, culverts and pipes, which the surface models cannot see. Under trees and scrub the ground comes from LiDAR flown in 2020 to 2022, so recent works there are not reflected.</p></article>
             <article><h4>Heights are relative</h4><p>Heights are measured against the <span data-bind="ref_label">October 2024</span> survey, which is not tied to Ordnance Datum. Absolute elevations should not be read from this page.</p></article>
             <article id="consistency" hidden><h4>Checking the surveys against each other</h4><p data-bind="consistency">…</p></article>
             <article><h4>Each pair of dates is separate</h4><p>Each comparison is aligned and tested on its own, so its threshold differs from the others. All maps are drawn in the position of the first survey (<span data-bind="base_label">October 2024</span>) so that features line up between comparisons; for comparisons that start later, this placement can be out by a few tens of centimetres.</p></article>

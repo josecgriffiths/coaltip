@@ -33,6 +33,10 @@ REF, TBA = _pair.split(":") if _pair else (available() + list(SURVEYS))[:2]
 assert REF in SURVEYS and TBA in SURVEYS and REF < TBA, f"bad pair {REF}:{TBA}"
 PAIR = f"{REF}_to_{TBA}"
 
+# Welsh Government LiDAR bare-earth model (OGL v3.0) covering the site, in British National Grid. Used to fill the
+# ground under trees and beyond the survey for the water-flow layer (06_water_flow.py). Optional.
+LIDAR_DTM = Path(os.environ.get("COALTIP_LIDAR", INPUT_DIR / "lidar_dtm_bng.tif"))
+
 ANALYSIS_RES = 0.25   # m, grid used for alignment
 WEB_RES = ANALYSIS_RES  # the change map uses the same grid the error was measured on (no resampling in between)
 ORTHO_RES = 0.2       # m, imagery shipped to the browser

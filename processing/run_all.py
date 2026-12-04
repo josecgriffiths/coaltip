@@ -6,7 +6,8 @@
 2. For every pair of surveys (earlier = reference, later = moved onto it), 02_masks.py, 03_coregister.py and
    04_export_web.py are run with COALTIP_PAIR set. Pairs that start at the first survey run first, because the
    other pairs are drawn on the map through them (see frames.py).
-3. web/public/data/index.json lists the surveys and comparisons for the date pickers.
+3. 06_water_flow.py works out where surface water would flow on each survey (needs the LiDAR, config.LIDAR_DTM).
+4. web/public/data/index.json lists the surveys, comparisons and water-flow layers for the website.
 
 To add a survey: put its two Pix4D GeoTIFFs in the input folder, add a line to SURVEYS in config.py, run this.
 """
@@ -34,6 +35,8 @@ def main():
     for pair in pairs:
         for script in ("02_masks.py", "03_coregister.py", "04_export_web.py"):
             run(script, pair)
+
+    run("06_water_flow.py")      # skipped with a message when no LiDAR is configured
 
     index = {"site": "Nant yr Odyn coal tip", "map_frame": BASE, "tip": "data/tip.geojson",
              "surveys": {}, "pairs": [], "default": f"{keys[0]}_to_{keys[-1]}"}
@@ -67,6 +70,9 @@ def main():
         print("\nwhole-tip offset of each survey (m):", {k: round(v, 2) for k, v in index["tip_consistency"]["offsets_m"].items()},
               " closure RMS", round(index["tip_consistency"]["closure_rms_m"], 3))
     index["pairs"].sort(key=lambda p: (p["reference"], p["aligned"]))
+    wj = WEB_DATA / "water" / "water.json"
+    if wj.exists():
+        index["water"] = json.load(open(wj))
     json.dump(index, open(WEB_DATA / "index.json", "w"), indent=1)
     print("\ncomparisons:")
     for p in index["pairs"]:

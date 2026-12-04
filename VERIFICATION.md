@@ -123,3 +123,37 @@ The CloudCompare check has not yet been run for the December 2026 comparisons (n
 - **Vegetation labels.** The per-survey vegetation bits add up exactly to the vegetation mask used for the statistics (checked in `04_export_web.py`; 0 pixels differ). Example: a shrub present in October 2024 and March 2025 and cleared by December 2026 is labelled "trees or scrub in October 2024, not in December 2026" and stays not assessed, because the October surface there is the top of the shrub, not the ground.
 - **Adjusted view (March 2025 to December 2026).** Removing the whole-tip offset (−0.29 m) reduces the lowering shown from 15.3% to 5.1% of the tip's open ground, close to October 2024 to December 2026 (5.0%), which does not involve the March model. The as-measured value is always shown in the hover readout.
 - **Privacy.** The aerial images on the website are 20 cm per pixel. The site is open moorland with no houses or gardens in the surveyed area; a few vehicles near the site entrance are a handful of pixels across and cannot be identified, and no people are recognisable. No blurring was needed.
+
+## 9. Experiment: aligning each survey to the national LiDAR (4 Dec 2026)
+
+Script: `processing/experiments/lidar_alignment.py`; results: `processing/outputs/lidar_experiment/report.json`.
+Reference: Welsh Government LiDAR 2020-2022 bare-earth DTM, 2 m (from the coal tip mapping project), cropped to the
+drone surveys around the tip plus 60 m (`lidar_dtm_2m_nant_yr_odyn_bng.tif`, 344 x 375 cells). The 1 m DTM and DSM
+tiles could not be downloaded from this environment.
+
+Variants: B = similarity + sideways shift (Nuth & Kaab), both against the LiDAR; C = B + a smooth bowl fitted to
+the remaining error on reference ground; D = B for heights and tilt, sideways from matching the two surveys' images.
+
+| Comparison | Current (pairwise) NMAD / sigma_h | LiDAR B NMAD / sigma_h | LiDAR C | Hybrid D | Tip median: current / B |
+|---|---|---|---|---|---|
+| Oct 2024 to Mar 2025 | 0.34 / 0.70 m | 0.31 / 0.94 m | 0.27 m, 1.8% false raising | 0.32 / 0.82 m | +0.23 / +0.26 m |
+| Oct 2024 to Dec 2026 | 0.35 / 0.56 m | 0.34 / 0.73 m | 0.28 m, 8.7% false raising | 0.34 / 0.70 m | -0.09 / -0.19 m |
+| Mar 2025 to Dec 2026 | 0.24 / 0.53 m | 0.23 / 0.69 m | 0.19 m | 0.25 / 0.55 m | -0.29 / -0.37 m |
+
+Findings:
+- Heights: slightly less noise against the LiDAR (NMAD 0.01 to 0.03 m lower). Small gain.
+- Sideways: worse. After LiDAR alignment the surveys still disagree by about 0.6 m sideways (image check), and
+  sigma_h rises by 0.14 to 0.24 m. A 2 m bare-earth model has too little sharp detail on gentle ground to fix
+  sideways position; matching the surveys' own images does this better.
+- The bowl (doming) correction lowers the noise on reference ground but invents raised areas on the tip
+  (up to 8.7%), because a surface fitted around the tip is extrapolated across it. Rejected.
+- The March tip offset is not removed (+0.26 / -0.37 m, against +0.23 / -0.29 m now).
+- Against the LiDAR, March fits reference ground best (NMAD 0.12 m against 0.33 m October and 0.23 m December).
+  The drone measures the vegetation surface and the LiDAR model is bare earth, so bracken and grass on reference
+  ground bias the fit, most in leaf-on October. Whole-tip offsets against the LiDAR (October -0.32, March -0.11,
+  December -0.53 m) are therefore confounded and cannot say which model is distorted.
+
+Conclusion: with the 2 m bare-earth DTM, LiDAR alignment does not beat the current method. Keep pairwise alignment
+with the image-based sideways correction as the standard. Use the LiDAR for (1) a common national position and
+height datum, (2) an independent per-survey quality check, and retest with the 1 m DSM and DTM, which allow
+reference ground to be limited to truly bare surfaces (where DSM equals DTM).
